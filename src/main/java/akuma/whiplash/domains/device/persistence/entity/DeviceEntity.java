@@ -37,6 +37,13 @@ public class DeviceEntity extends BaseTimeEntity {
     @Column(name = "installation_secret_hash", updatable = false, length = 32)
     private byte[] installationSecretHash;
 
+    @Column(name = "time_zone", length = 64)
+    private String timeZone;
+
+    public void updateTimeZone(String timeZone) {
+        this.timeZone = timeZone;
+    }
+
     public boolean matchesSecretHash(byte[] candidateHash) {
         return installationSecretHash != null && MessageDigest.isEqual(installationSecretHash, candidateHash);
     }

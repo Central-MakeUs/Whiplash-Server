@@ -19,6 +19,18 @@ import org.springframework.data.repository.query.Param;
 
 public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrenceEntity, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT ao FROM AlarmOccurrenceEntity ao JOIN FETCH ao.alarm a
+        WHERE a.device.id = :deviceId AND a.status <> akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.DELETED
+          AND ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.SCHEDULED
+          AND ao.scheduledAt >= :now
+        """)
+    List<AlarmOccurrenceEntity> findUpcomingForTimeZoneChange(@Param("deviceId") Long deviceId,
+                                                              @Param("now") LocalDateTime now);
+
+    Optional<AlarmOccurrenceEntity> findFirstByAlarm_IdOrderByIdAsc(Long alarmId);
+
     @Query("""
     SELECT CASE WHEN COUNT(ao) > 0 THEN true ELSE false END
     FROM AlarmOccurrenceEntity ao

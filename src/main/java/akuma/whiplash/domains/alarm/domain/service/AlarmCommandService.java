@@ -8,11 +8,14 @@ import akuma.whiplash.domains.alarm.application.dto.response.AlarmAdSessionCreat
 import akuma.whiplash.domains.alarm.application.dto.response.AlarmCheckinResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.AlarmDeactivationResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.CreateAlarmResponse;
+import java.time.ZoneId;
 import java.util.Set;
+import java.util.UUID;
 
 public interface AlarmCommandService {
 
     CreateAlarmResponse createAlarm(AlarmRegisterRequest request, Long memberId, String deviceId);
+    CreateAlarmResponse createInstallationAlarm(AlarmRegisterRequest request, UUID deviceId, UUID clientAlarmId, ZoneId zone);
     AlarmAdSessionCreateResponse createOffAdSession(Long memberId, String deviceId, Long alarmId, AlarmOffAdSessionCreateRequest request);
     AlarmDeactivationResponse deactivateByAd(Long memberId, String deviceId, Long alarmId, AlarmAdActionRequest request);
     AlarmAdSessionCreateResponse createDeleteAdSession(Long memberId, String deviceId, Long alarmId);

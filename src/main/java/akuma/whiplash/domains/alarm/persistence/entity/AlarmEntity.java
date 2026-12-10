@@ -5,6 +5,7 @@ import akuma.whiplash.domains.alarm.domain.constant.LocationSource;
 import akuma.whiplash.domains.alarm.domain.constant.SoundType;
 import akuma.whiplash.domains.alarm.domain.constant.Weekday;
 import akuma.whiplash.domains.alarm.domain.util.RepeatDaysConverter;
+import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
 import akuma.whiplash.domains.member.persistence.entity.MemberEntity;
 import akuma.whiplash.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
@@ -19,10 +20,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Builder.Default;
@@ -30,13 +33,17 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.DynamicInsert;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Getter
 @SuperBuilder
 @DynamicInsert
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "alarm")
+@Table(name = "alarm", uniqueConstraints = @UniqueConstraint(
+    name = "uk_alarm_device_client", columnNames = {"device_id", "client_alarm_id"}
+))
 public class AlarmEntity extends BaseTimeEntity {
 
     @Id
@@ -44,8 +51,16 @@ public class AlarmEntity extends BaseTimeEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false)
+    @JoinColumn(name = "member_id")
     private MemberEntity member;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "device_id", updatable = false)
+    private DeviceEntity device;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "client_alarm_id", length = 16, updatable = false)
+    private UUID clientAlarmId;
 
     @Column(name = "alarm_purpose", length = 50, nullable = false)
     private String alarmPurpose;

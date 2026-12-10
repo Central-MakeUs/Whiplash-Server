@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,6 +38,10 @@ public interface AlarmRepository extends JpaRepository<AlarmEntity, Long> {
 
     List<AlarmEntity> findAllByMemberIdAndStatusNot(Long memberId, AlarmStatus status);
 
+    Optional<AlarmEntity> findByDevice_IdAndClientAlarmId(Long installationId, UUID clientAlarmId);
+
+    List<AlarmEntity> findAllByDevice_DeviceIdAndStatusNot(UUID deviceId, AlarmStatus status);
+
     boolean existsByMemberIdAndAlarmPurpose(Long memberId, String alarmPurpose);
 
     @Query(value = """
@@ -58,7 +63,7 @@ public interface AlarmRepository extends JpaRepository<AlarmEntity, Long> {
             a.member_id AS memberId,
             a.alarm_time AS alarmTime,
             a.repeat_days AS repeatDays,
-            COALESCE((
+            COALESCE(d.time_zone, (
                 SELECT md.time_zone
                 FROM member_device md
                 WHERE md.member_id = a.member_id
@@ -67,6 +72,7 @@ public interface AlarmRepository extends JpaRepository<AlarmEntity, Long> {
                 LIMIT 1
             ), 'Asia/Seoul') AS timeZone
         FROM alarm a
+        LEFT JOIN device d ON d.id = a.device_id
         WHERE a.status = :status
     """, nativeQuery = true)
     List<AlarmOccurrenceBatchTarget> findBatchTargetsByStatus(@Param("status") String status);

@@ -103,6 +103,10 @@ public class AlarmOccurrenceEntity extends BaseTimeEntity {
         return ++this.ringingCount;
     }
 
+    public void reschedule(LocalDateTime scheduledAt) {
+        this.scheduledAt = scheduledAt;
+    }
+
     public void updateReminderSent(boolean reminderSent) {
         this.reminderSent = reminderSent;
     }

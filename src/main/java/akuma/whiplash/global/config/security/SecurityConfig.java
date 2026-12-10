@@ -48,7 +48,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(request -> requestMatcherHolder.isPermitAll(request.getRequestURI(), request.getMethod()))
                 .permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/installations/me")
+                .requestMatchers(HttpMethod.GET, "/api/v1/installations/me", "/api/v1/installations/alarms", "/api/v1/installations/alarms/sync")
+                .hasAuthority(InstallationPrincipal.AUTHORITY)
+                .requestMatchers(HttpMethod.POST, "/api/v1/installations/alarms")
                 .hasAuthority(InstallationPrincipal.AUTHORITY)
                 .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(USER))
                 .hasAnyAuthority(USER.name(), ADMIN.name())

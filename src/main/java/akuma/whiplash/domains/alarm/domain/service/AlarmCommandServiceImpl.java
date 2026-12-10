@@ -15,6 +15,7 @@ import akuma.whiplash.domains.alarm.domain.util.AlarmScheduleCalculator;
 import akuma.whiplash.domains.alarm.persistence.entity.*;
 import akuma.whiplash.domains.alarm.persistence.repository.*;
 import akuma.whiplash.domains.auth.exception.AuthErrorCode;
+import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
 import akuma.whiplash.domains.member.exception.MemberErrorCode;
 import akuma.whiplash.domains.member.persistence.entity.*;
 import akuma.whiplash.domains.member.persistence.repository.*;
@@ -43,6 +44,7 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     private final AdSessionRepository adSessionRepository;
     private final PaymentRepository paymentRepository;
     private final MemberRepository memberRepository;
+    private final InstallationAlarmTimeZoneService installationAlarmTimeZoneService;
     private final MemberDeviceRepository memberDeviceRepository;
     private final AdSessionService adSessionService;
     private final ApplicationEventPublisher eventPublisher;
@@ -56,8 +58,31 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
             throw ApplicationException.from(DUPLICATE_ALARM_PURPOSE);
         }
         AlarmEntity alarm = AlarmMapper.mapToAlarmEntity(request, member, timeProvider.now());
+        return createAlarmWithFirstOccurrence(alarm, resolveMemberZone(memberId, deviceId));
+    }
+
+    @Override
+    public CreateAlarmResponse createInstallationAlarm(
+        AlarmRegisterRequest request, UUID deviceId, UUID clientAlarmId, ZoneId zone
+    ) {
+        // Serialize first writes per installation, including the first occurrence.
+        DeviceEntity device = installationAlarmTimeZoneService.getDeviceInTimeZone(deviceId, zone);
+        Optional<AlarmEntity> existing = alarmRepository.findByDevice_IdAndClientAlarmId(device.getId(), clientAlarmId);
+        if (existing.isPresent()) {
+            AlarmEntity alarm = existing.get();
+            if (alarm.getStatus() == AlarmStatus.DELETED) {
+                throw ApplicationException.from(ALARM_NOT_FOUND);
+            }
+            AlarmOccurrenceEntity first = alarmOccurrenceRepository.findFirstByAlarm_IdOrderByIdAsc(alarm.getId())
+                .orElseThrow(() -> ApplicationException.from(ALARM_OCCURRENCE_NOT_FOUND));
+            return AlarmMapper.mapToCreateAlarmResponse(alarm, first, zone);
+        }
+        AlarmEntity alarm = AlarmMapper.mapToInstallationAlarmEntity(request, device, clientAlarmId, timeProvider.now());
+        return createAlarmWithFirstOccurrence(alarm, zone);
+    }
+
+    private CreateAlarmResponse createAlarmWithFirstOccurrence(AlarmEntity alarm, ZoneId zone) {
         alarmRepository.save(alarm);
-        ZoneId zone = resolveMemberZone(memberId, deviceId);
         Set<DayOfWeek> days = alarm.getRepeatDays().stream().map(Weekday::getDayOfWeek).collect(Collectors.toSet());
         LocalDate date = AlarmScheduleCalculator.getNextOccurrenceDate(days, ZonedDateTime.of(timeProvider.now(zone), zone), alarm.getTime());
         LocalDateTime scheduledAt = AlarmScheduleCalculator.toDefaultZoneLocalDateTime(date, alarm.getTime(), zone);
@@ -174,7 +199,7 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     }
 
     private AlarmEntity findAlarmById(Long alarmId) {
-        return alarmRepository.findById(alarmId).orElseThrow(() -> ApplicationException.from(ALARM_NOT_FOUND));
+        return alarmRepository.findByIdWithMember(alarmId).orElseThrow(() -> ApplicationException.from(ALARM_NOT_FOUND));
     }
 
     private AlarmEntity findActiveAlarmByIdForUpdate(Long alarmId) {
