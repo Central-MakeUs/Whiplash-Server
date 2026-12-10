@@ -5,7 +5,6 @@ import static akuma.whiplash.domains.alarm.exception.AlarmErrorCode.*;
 import akuma.whiplash.domains.ad.domain.constant.AdPurpose;
 import akuma.whiplash.domains.ad.domain.service.AdSessionService;
 import akuma.whiplash.domains.ad.persistence.entity.AdSessionEntity;
-import akuma.whiplash.domains.ad.persistence.repository.AdSessionRepository;
 import akuma.whiplash.domains.alarm.application.dto.request.*;
 import akuma.whiplash.domains.alarm.application.dto.response.*;
 import akuma.whiplash.domains.alarm.application.event.AlarmCheckinCompletedEvent;
@@ -19,7 +18,6 @@ import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
 import akuma.whiplash.domains.member.exception.MemberErrorCode;
 import akuma.whiplash.domains.member.persistence.entity.*;
 import akuma.whiplash.domains.member.persistence.repository.*;
-import akuma.whiplash.domains.payment.persistence.repository.PaymentRepository;
 import akuma.whiplash.global.exception.ApplicationException;
 import akuma.whiplash.global.util.date.TimeProvider;
 import java.time.*;
@@ -40,9 +38,6 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     private final AlarmRingingLogRepository alarmRingingLogRepository;
     private final AlarmDeactivationLogRepository alarmDeactivationLogRepository;
     private final AlarmDeleteLogRepository alarmDeleteLogRepository;
-    private final AlarmOffLogRepository alarmOffLogRepository;
-    private final AdSessionRepository adSessionRepository;
-    private final PaymentRepository paymentRepository;
     private final MemberRepository memberRepository;
     private final InstallationAlarmTimeZoneService installationAlarmTimeZoneService;
     private final MemberDeviceRepository memberDeviceRepository;
@@ -130,8 +125,9 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     public void removeAlarmByAd(Long memberId, String deviceId, Long alarmId, AlarmAdActionRequest request) {
         AlarmEntity alarm = findActiveAlarmByIdForUpdate(alarmId);
         validAlarmOwner(memberId, alarm.getMember() == null ? null : alarm.getMember().getId());
-        adSessionService.getVerifiedSessionForConsume(request.adSessionId(), memberId, alarmId, deviceId, AdPurpose.DELETE_ALARM, null);
-        deleteAlarmAndRelatedData(alarmId);
+        AdSessionEntity session = adSessionService.getVerifiedSessionForConsume(
+            request.adSessionId(), memberId, alarmId, deviceId, AdPurpose.DELETE_ALARM, null);
+        softDeleteAlarm(alarm, session, deviceId, timeProvider.now());
     }
 
     @Override
@@ -209,6 +205,24 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     }
 
     @Override
+    public AlarmAdSessionCreateResponse createInstallationDeleteAdSession(UUID deviceId, Long alarmId) {
+        AlarmEntity alarm = findInstallationAlarmByIdForUpdate(alarmId, deviceId);
+        AdSessionEntity session = adSessionService.createSession(
+            alarm.getMember(), alarm, null, deviceId.toString(), AdPurpose.DELETE_ALARM, timeProvider.now().plusMinutes(10));
+        return AlarmMapper.mapToAlarmAdSessionCreateResponse(session);
+    }
+
+    @Override
+    public void removeInstallationAlarmByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request) {
+        AlarmEntity alarm = findInstallationAlarmByIdForUpdate(alarmId, deviceId);
+        LocalDateTime now = timeProvider.now();
+        AdSessionEntity session = adSessionService.getVerifiedSessionForConsume(
+            request.adSessionId(), alarm.getMember() == null ? null : alarm.getMember().getId(),
+            alarmId, deviceId.toString(), AdPurpose.DELETE_ALARM, null);
+        softDeleteAlarm(alarm, session, deviceId.toString(), now);
+    }
+
+    @Override
     public void ringAlarm(Long memberId, Long alarmId, String deviceId) {
         AlarmEntity alarm = findAlarmById(alarmId);
         validAlarmOwner(memberId, alarm.getMember() == null ? null : alarm.getMember().getId());
@@ -227,15 +241,12 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
         return alarmOccurrenceRepository.findNextScheduledByAlarmIds(List.of(alarmId), OccurrenceStatus.SCHEDULED, now).stream().findFirst().orElse(null);
     }
 
-    private void deleteAlarmAndRelatedData(Long alarmId) {
-        adSessionRepository.deleteByAlarmId(alarmId);
-        alarmRingingLogRepository.deleteByAlarmId(alarmId);
-        alarmDeactivationLogRepository.deleteByAlarmId(alarmId);
-        alarmOffLogRepository.deleteAllByAlarmId(alarmId);
-        alarmDeleteLogRepository.deleteByAlarmId(alarmId);
-        paymentRepository.deleteByAlarmId(alarmId);
-        alarmOccurrenceRepository.deleteByAlarmId(alarmId);
-        alarmRepository.deleteByAlarmId(alarmId);
+    private void softDeleteAlarm(AlarmEntity alarm, AdSessionEntity session, String deviceId, LocalDateTime now) {
+        alarm.markDeleted();
+        alarmOccurrenceRepository.cancelFutureScheduledByAlarmId(alarm.getId(), now);
+        session.consume(now);
+        alarmDeleteLogRepository.save(AlarmMapper.mapToAdDeleteLogEntity(
+            alarm, alarm.getMember(), deviceId, session.getAdSessionId(), now, now));
     }
 
     private boolean isWithinDistance(double targetLat, double targetLon, double reqLat, double reqLon, double radiusMeters) {

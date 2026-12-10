@@ -105,6 +105,16 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     """)
     void deleteByAlarmId(@Param("alarmId") Long alarmId);
 
+    @Modifying
+    @Query("""
+        UPDATE AlarmOccurrenceEntity ao
+        SET ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.CANCELED
+        WHERE ao.alarm.id = :alarmId
+          AND ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.SCHEDULED
+          AND ao.scheduledAt > :now
+    """)
+    int cancelFutureScheduledByAlarmId(@Param("alarmId") Long alarmId, @Param("now") LocalDateTime now);
+
     @Query("""
     SELECT ao.alarm.id
     FROM AlarmOccurrenceEntity ao
@@ -176,6 +186,7 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     WHERE o.scheduledAt BETWEEN :startInclusive AND :endInclusive
       AND o.status = :status
       AND o.reminderSent = false
+      AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
     """)
     List<OccurrencePushInfo> findPreNotificationTargetsByScheduledAtBetween(
         @Param("startInclusive") LocalDateTime startInclusive,
@@ -198,6 +209,7 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     JOIN a.member m
     WHERE o.alarmRinging = true
       AND o.status = :status
+      AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
     """)
     List<RingingPushInfo> findRingingNotificationTargets(@Param("status") OccurrenceStatus status);
 

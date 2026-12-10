@@ -24,6 +24,8 @@ public interface AlarmCommandService {
     AlarmAdSessionCreateResponse createInstallationOffAdSession(UUID deviceId, Long alarmId, AlarmOffAdSessionCreateRequest request);
     AlarmDeactivationResponse deactivateInstallationByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request);
     AlarmCheckinResponse checkinInstallationAlarm(UUID deviceId, Long alarmId, AlarmCheckinRequest request);
+    AlarmAdSessionCreateResponse createInstallationDeleteAdSession(UUID deviceId, Long alarmId);
+    void removeInstallationAlarmByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request);
     void ringAlarm(Long memberId, Long alarmId, String deviceId);
     void markReminderSent(Set<Long> occurrenceIds);
 }

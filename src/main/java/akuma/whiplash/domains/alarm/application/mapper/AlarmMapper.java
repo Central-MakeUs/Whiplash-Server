@@ -232,6 +232,7 @@ public class AlarmMapper {
     public static AlarmDeleteLogEntity mapToAdDeleteLogEntity(
         AlarmEntity alarm,
         MemberEntity member,
+        String deviceId,
         String adSessionId,
         LocalDateTime requestedAt,
         LocalDateTime deletedAt
@@ -239,6 +240,7 @@ public class AlarmMapper {
         return AlarmDeleteLogEntity.builder()
             .alarm(alarm)
             .member(member)
+            .requestDeviceId(deviceId)
             .deleteType(DeleteType.AD)
             .reason("")
             .adProofToken(adSessionId)

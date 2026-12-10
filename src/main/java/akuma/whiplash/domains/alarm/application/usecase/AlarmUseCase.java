@@ -56,6 +56,14 @@ public class AlarmUseCase {
         return alarmCommandService.checkinInstallationAlarm(deviceId, alarmId, request);
     }
 
+    public AlarmAdSessionCreateResponse createInstallationDeleteAdSession(UUID deviceId, Long alarmId) {
+        return alarmCommandService.createInstallationDeleteAdSession(deviceId, alarmId);
+    }
+
+    public void removeInstallationAlarmByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request) {
+        alarmCommandService.removeInstallationAlarmByAd(deviceId, alarmId, request);
+    }
+
     public LocationPreparationResponse getInstallationLocationPreparation(UUID deviceId, Long alarmId, Long occurrenceId) {
         return alarmLocationPreparationService.getInstallationLocationPreparation(deviceId, alarmId, occurrenceId);
     }

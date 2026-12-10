@@ -109,6 +109,11 @@ public class AlarmEntity extends BaseTimeEntity {
         this.nextScheduledTime = nextScheduledTime;
     }
 
+    public void markDeleted() {
+        this.status = AlarmStatus.DELETED;
+        this.nextScheduledTime = null;
+    }
+
     public void updateGooglePlaceLocation(
         String googlePlaceId,
         String address,

@@ -105,6 +105,26 @@ public class InstallationAlarmController {
         return ApplicationResponse.onSuccess(alarmUseCase.checkinInstallationAlarm(installation.deviceId(), alarmId, request));
     }
 
+    @PostMapping("/{alarmId}/delete/ad-session")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND}, authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<AlarmAdSessionCreateResponse> createDeleteAdSession(
+        @AuthenticationPrincipal InstallationPrincipal installation, @PathVariable Long alarmId
+    ) {
+        return ApplicationResponse.onSuccess(alarmUseCase.createInstallationDeleteAdSession(installation.deviceId(), alarmId));
+    }
+
+    @PostMapping("/{alarmId}/delete/ad")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND},
+        adErrorCodes = {AD_SESSION_NOT_VERIFIED, AD_SESSION_EXPIRED, AD_SESSION_MISMATCH, AD_SESSION_NOT_FOUND, AD_SESSION_ALREADY_CONSUMED},
+        authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<Void> removeAlarmByAd(
+        @AuthenticationPrincipal InstallationPrincipal installation, @PathVariable Long alarmId,
+        @Valid @RequestBody AlarmAdActionRequest request
+    ) {
+        alarmUseCase.removeInstallationAlarmByAd(installation.deviceId(), alarmId, request);
+        return ApplicationResponse.onSuccess();
+    }
+
     @PostMapping("/{alarmId}/occurrences/{occurrenceId}/destination")
     @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND, ALARM_OCCURRENCE_NOT_FOUND, ALREADY_DEACTIVATED, CHECKIN_NOT_YET_AVAILABLE},
         authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
