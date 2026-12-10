@@ -68,6 +68,7 @@ class AlarmReminderSchedulerTest {
                 .successOccurrenceIds(Set.of(100L))
                 .invalidTokens(List.of("stale-token"))
                 .memberToTokens(Map.of(1L, List.of("stale-token", "valid-token")))
+                .installationToTokens(Map.of())
                 .successCount(1)
                 .failedCount(1)
                 .build());

@@ -99,4 +99,51 @@ class AlarmQueryServiceTest {
 
         assertThat(alarmQueryService.getPreNotificationTargets(NOW, NOW.plusMinutes(1))).containsExactly(target);
     }
+
+    @Test
+    @DisplayName("푸시 대상 준비 시 이전 회차를 MISSED로 닫고 최신 도래 회차만 울림 상태로 연다")
+    void preparesRingingNotificationTargets() {
+        // given
+        MemberEntity member = MemberFixture.MEMBER_11.toMockEntity();
+        AlarmEntity alarm = AlarmFixture.ALARM_11.toMockEntity(member);
+        AlarmOccurrenceEntity previousRinging = occurrence(alarm, 1L, NOW.minusDays(1), OccurrenceStatus.RINGING, true);
+        AlarmOccurrenceEntity olderDue = occurrence(alarm, 2L, NOW.minusDays(1), OccurrenceStatus.SCHEDULED, false);
+        AlarmOccurrenceEntity latestDue = occurrence(alarm, 3L, NOW, OccurrenceStatus.SCHEDULED, false);
+        given(alarmOccurrenceRepository.findRingingOccurrencesWithStartedNextRound(OccurrenceStatus.RINGING, NOW))
+            .willReturn(List.of(previousRinging));
+        given(alarmOccurrenceRepository.findDueScheduledOccurrencesForUpdate(OccurrenceStatus.SCHEDULED, NOW))
+            .willReturn(List.of(olderDue, latestDue));
+
+        // when
+        alarmQueryService.prepareRingingNotificationTargets();
+
+        // then
+        assertThat(previousRinging.getStatus()).isEqualTo(OccurrenceStatus.MISSED);
+        assertThat(previousRinging.isAlarmRinging()).isFalse();
+        assertThat(previousRinging.getDeactivatedAt()).isEqualTo(NOW);
+        assertThat(olderDue.getStatus()).isEqualTo(OccurrenceStatus.MISSED);
+        assertThat(latestDue.getStatus()).isEqualTo(OccurrenceStatus.RINGING);
+        assertThat(latestDue.isAlarmRinging()).isTrue();
+        assertThat(latestDue.getRingingCount()).isZero();
+    }
+
+    private AlarmOccurrenceEntity occurrence(
+        AlarmEntity alarm,
+        Long id,
+        LocalDateTime scheduledAt,
+        OccurrenceStatus status,
+        boolean alarmRinging
+    ) {
+        return AlarmOccurrenceEntity.builder()
+            .id(id)
+            .alarm(alarm)
+            .occurrenceDate(scheduledAt.toLocalDate())
+            .occurrenceTime(scheduledAt.toLocalTime())
+            .scheduledAt(scheduledAt)
+            .status(status)
+            .alarmRinging(alarmRinging)
+            .ringingCount(alarmRinging ? 1 : 0)
+            .reminderSent(false)
+            .build();
+    }
 }

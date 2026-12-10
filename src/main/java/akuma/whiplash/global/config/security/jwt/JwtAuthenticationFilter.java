@@ -6,6 +6,7 @@ import static akuma.whiplash.global.config.security.jwt.constants.TokenType.REFR
 import akuma.whiplash.domains.auth.exception.AuthErrorCode;
 import akuma.whiplash.global.config.security.RequestMatcherHolder;
 import akuma.whiplash.global.exception.ApplicationException;
+import akuma.whiplash.global.config.security.jwt.constants.TokenType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final Environment env;
 
     private static final String AUTHORIZATION = "Authorization";
-    private static final String BEARER = "Bearer";
+    private static final String BEARER = "Bearer ";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -49,26 +50,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (token != null) {
 
-            if (isLocal || isTest) {
-                log.info("토큰 함께 요청 : {}", token);
-            }
-
             try {
-                if (request.getRequestURI().contains("/token/reissue")) {
-                    log.info("재발급 진행");
-                    jwtUtils.validateToken(response, token, REFRESH);
-                } else {
-                    log.info("일반 접근");
-                    jwtUtils.validateToken(response, token, ACCESS);
-                }
-
-                Authentication authentication = jwtUtils.getAuthentication(token);
+                TokenType expectedType = request.getRequestURI().endsWith("/token/reissue") ? REFRESH : ACCESS;
+                Authentication authentication = jwtUtils.getAuthentication(token, expectedType);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-
-                if (isLocal || isTest) {
-                    log.info("context 인증 정보 저장 : {}", authentication.getName());
-                }
-
             } catch (ApplicationException e) {
                 jwtUtils.jwtExceptionHandler(response, e.getCode());
                 return;
@@ -91,7 +76,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String authorizationHeader = request.getHeader(AUTHORIZATION);
 
         if (StringUtils.hasText(authorizationHeader) && authorizationHeader.startsWith(BEARER)) {
-            return authorizationHeader.split(" ")[1];
+            return authorizationHeader.substring(BEARER.length());
         }
         return null;
     }

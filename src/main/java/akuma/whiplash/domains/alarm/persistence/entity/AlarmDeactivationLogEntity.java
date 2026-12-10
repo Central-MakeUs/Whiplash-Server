@@ -42,7 +42,7 @@ public class AlarmDeactivationLogEntity extends BaseTimeEntity {
     private AlarmOccurrenceEntity alarmOccurrence;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false)
+    @JoinColumn(name = "member_id")
     private MemberEntity member;
 
     @Column(name = "payment_id", length = 512)

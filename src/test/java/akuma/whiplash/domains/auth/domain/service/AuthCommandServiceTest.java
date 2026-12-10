@@ -9,6 +9,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import akuma.whiplash.domains.alarm.domain.service.InstallationAlarmTimeZoneService;
 import akuma.whiplash.domains.auth.application.dto.etc.MemberContext;
 import akuma.whiplash.domains.auth.application.dto.etc.SocialMemberInfo;
 import akuma.whiplash.domains.auth.application.dto.request.SocialLoginRequest;
@@ -26,8 +27,10 @@ import akuma.whiplash.global.config.security.jwt.JwtProvider;
 import akuma.whiplash.global.config.security.jwt.JwtUtils;
 import akuma.whiplash.global.exception.ApplicationException;
 import akuma.whiplash.infrastructure.redis.RedisService;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,6 +46,7 @@ class AuthCommandServiceTest {
     @Mock private Map<String, SocialVerifier> verifierMap;
     @Mock private MemberRepository memberRepository;
     @Mock private MemberDeviceRepository memberDeviceRepository;
+    @Mock private InstallationAlarmTimeZoneService installationAlarmTimeZoneService;
     @Mock private JwtProvider jwtProvider;
     @Mock private JwtUtils jwtUtils;
     @Mock private RedisService redisService;
@@ -131,7 +135,8 @@ class AuthCommandServiceTest {
         @DisplayName("성공: 기존 회원이면 로그인 처리 후 updateLastLoginAt 을 호출한다")
         void success_existingMember() {
             // given
-            SocialLoginRequest request = buildSocialLoginRequest("MOCK", "existing-device", "existing-fcm-token");
+            String deviceId = UUID.randomUUID().toString();
+            SocialLoginRequest request = buildSocialLoginRequest("MOCK", deviceId, "existing-fcm-token");
             SocialMemberInfo socialMemberInfo = buildSocialMemberInfo("mock-existing-user");
             MemberEntity existingMember = spy(
                 buildMember(102L, SocialType.MOCK, "mock-existing-user")
@@ -141,9 +146,9 @@ class AuthCommandServiceTest {
             when(socialVerifier.verify(request)).thenReturn(socialMemberInfo);
             when(memberRepository.findByProviderAndProviderUserId(SocialType.MOCK, "mock-existing-user"))
                 .thenReturn(Optional.of(existingMember));
-            when(jwtProvider.generateAccessToken(102L, Role.USER, "existing-device")).thenReturn("existing-access");
-            when(jwtProvider.generateRefreshToken(102L, "existing-device", Role.USER)).thenReturn("existing-refresh");
-            when(memberDeviceRepository.findByMember_IdAndDeviceId(102L, "existing-device"))
+            when(jwtProvider.generateAccessToken(102L, Role.USER, deviceId)).thenReturn("existing-access");
+            when(jwtProvider.generateRefreshToken(102L, deviceId, Role.USER)).thenReturn("existing-refresh");
+            when(memberDeviceRepository.findByMember_IdAndDeviceId(102L, deviceId))
                 .thenReturn(Optional.empty());
 
             // when
@@ -153,6 +158,8 @@ class AuthCommandServiceTest {
             assertThat(response.member().isNewMember()).isFalse();
             verify(existingMember).updateLastLoginAt();
             verify(memberRepository, never()).save(any(MemberEntity.class));
+            verify(installationAlarmTimeZoneService).updateTimeZoneIfRegistered(
+                UUID.fromString(deviceId), ZoneId.of(request.timeZone()));
         }
 
         @Test

@@ -97,10 +97,24 @@ public class AlarmOccurrenceEntity extends BaseTimeEntity {
         this.alarmRinging = false;
     }
 
+    public void markMissed(LocalDateTime now) {
+        this.status = OccurrenceStatus.MISSED;
+        this.deactivatedAt = now;
+        this.alarmRinging = false;
+    }
+
     public int ring() {
+        startRinging();
+        return ++this.ringingCount;
+    }
+
+    public void startRinging() {
         this.status = OccurrenceStatus.RINGING;
         this.alarmRinging = true;
-        return ++this.ringingCount;
+    }
+
+    public void reschedule(LocalDateTime scheduledAt) {
+        this.scheduledAt = scheduledAt;
     }
 
     public void updateReminderSent(boolean reminderSent) {

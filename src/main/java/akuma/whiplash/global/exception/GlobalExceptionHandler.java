@@ -94,7 +94,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpStatusCode status,
         WebRequest request
     ) {
-        log.error("HttpMessageNotReadableException: {}", ex.getMessage());
+        log.warn("잘못된 JSON 요청: {}", extractRequestUri(request));
         ApplicationResponse<Void> response = ApplicationResponse.onFailure(
             CommonErrorCode.METHOD_ARGUMENT_NOT_VALID.getCustomCode(),
             CommonErrorCode.METHOD_ARGUMENT_NOT_VALID.getMessage()

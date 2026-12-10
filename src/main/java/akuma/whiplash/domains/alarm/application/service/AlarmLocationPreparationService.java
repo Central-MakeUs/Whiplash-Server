@@ -9,6 +9,7 @@ import static akuma.whiplash.domains.auth.exception.AuthErrorCode.PERMISSION_DEN
 import akuma.whiplash.domains.alarm.application.dto.response.LocationPreparationResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.LocationPreparationState;
 import akuma.whiplash.domains.alarm.domain.constant.LocationSource;
+import akuma.whiplash.domains.alarm.domain.constant.AlarmStatus;
 import akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus;
 import akuma.whiplash.domains.alarm.domain.service.AlarmLocationCacheService;
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmEntity;
@@ -24,6 +25,7 @@ import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -59,6 +61,16 @@ public class AlarmLocationPreparationService {
         AlarmEntity alarm = alarmRepository.findByIdWithMember(alarmId)
             .orElseThrow(() -> ApplicationException.from(ALARM_NOT_FOUND));
         validateOwner(memberId, alarm);
+        return prepareLocation(alarm, alarmId, occurrenceId);
+    }
+
+    public LocationPreparationResponse getInstallationLocationPreparation(UUID deviceId, Long alarmId, Long occurrenceId) {
+        AlarmEntity alarm = alarmRepository.findByIdAndDevice_DeviceIdAndStatusNot(alarmId, deviceId, AlarmStatus.DELETED)
+            .orElseThrow(() -> ApplicationException.from(ALARM_NOT_FOUND));
+        return prepareLocation(alarm, alarmId, occurrenceId);
+    }
+
+    private LocationPreparationResponse prepareLocation(AlarmEntity alarm, Long alarmId, Long occurrenceId) {
         AlarmOccurrenceEntity occurrence = alarmOccurrenceRepository
             .findByIdAndAlarmIdForLocationPreparation(occurrenceId, alarmId)
             .orElseThrow(() -> ApplicationException.from(ALARM_OCCURRENCE_NOT_FOUND));
@@ -146,7 +158,7 @@ public class AlarmLocationPreparationService {
     }
 
     private void validateOwner(Long memberId, AlarmEntity alarm) {
-        if (!alarm.getMember().getId().equals(memberId)) {
+        if (alarm.getMember() == null || !alarm.getMember().getId().equals(memberId)) {
             throw ApplicationException.from(PERMISSION_DENIED);
         }
     }

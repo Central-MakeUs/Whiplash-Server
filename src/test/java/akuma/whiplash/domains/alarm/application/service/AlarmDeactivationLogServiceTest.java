@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -81,6 +82,25 @@ class AlarmDeactivationLogServiceTest {
             assertThat(Arrays.stream(AlarmDeactivationLogEntity.class.getDeclaredFields()).map(Field::getName))
                 .contains("adProofToken")
                 .doesNotContain("requestLatitude", "requestLongitude");
+        }
+
+        @Test
+        @DisplayName("성공: 게스트 도착 인증은 회원 없이 설치 UUID를 남긴다")
+        void success_guestInstallation() {
+            AlarmEntity alarm = AlarmFixture.ALARM_10.toMockEntity(null);
+            AlarmOccurrenceEntity occurrence = AlarmOccurrenceFixture.ALARM_OCCURRENCE_02
+                .toMockEntity(alarm, 502L, LocalDateTime.of(2026, 5, 2, 15, 30), OccurrenceStatus.CHECKIN);
+            LocalDateTime now = LocalDateTime.of(2026, 5, 2, 14, 30);
+            AlarmCheckinCompletedEvent event = new AlarmCheckinCompletedEvent(
+                occurrence.getId(), null, "installation-uuid", now, now);
+            given(alarmOccurrenceRepository.getReferenceById(occurrence.getId())).willReturn(occurrence);
+
+            alarmDeactivationLogService.saveCheckinSuccessLog(event);
+
+            ArgumentCaptor<AlarmDeactivationLogEntity> captor = ArgumentCaptor.forClass(AlarmDeactivationLogEntity.class);
+            verify(alarmDeactivationLogRepository).save(captor.capture());
+            assertThat(captor.getValue().getMember()).isNull();
+            assertThat(captor.getValue().getRequestDeviceId()).isEqualTo("installation-uuid");
         }
     }
 }

@@ -23,6 +23,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 
@@ -73,14 +74,17 @@ public class HttpLoggingFilter extends OncePerRequestFilter {
             String httpMethod = httpServletRequest.getMethod();
             String requestUri = httpServletRequest.getRequestURI();
             Map<String, String> pathVariableMap = LogUtils.pathVariables(httpServletRequest);
-            String queryString = httpServletRequest.getQueryString();
+            // An issuance request can contain the installation secret even when its JSON is malformed.
+            String installationTokenPath = "/api/v1/installations/token";
+            boolean installationTokenRequest = installationTokenPath.equals(httpServletRequest.getServletPath())
+                || installationTokenPath.equals(httpServletRequest.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+            String queryString = installationTokenRequest ? null : LogUtils.maskSensitiveQuery(httpServletRequest.getQueryString());
 
             // 요청 본문 읽기 + 민감정보 마스킹 + 길이 제한
-            String requestBody = getRequestBodyFromCache(cachedRequestWrapper);
             String contentType = httpServletRequest.getContentType();
             String truncatedRequestBody = null;
 
-            if (contentType != null) {
+            if (!installationTokenRequest && contentType != null) {
                 String ct = contentType.toLowerCase();
                 boolean loggable = ct.startsWith("application/json")
                     || ct.startsWith("text/")
@@ -89,7 +93,7 @@ public class HttpLoggingFilter extends OncePerRequestFilter {
                 boolean isMultipart = ct.startsWith("multipart/");
 
                 if (loggable && !isMultipart) {
-                    String maskedRequestBody = LogUtils.maskSensitiveJson(objectMapper, requestBody);
+                    String maskedRequestBody = LogUtils.maskSensitiveJson(objectMapper, getRequestBodyFromCache(cachedRequestWrapper));
                     truncatedRequestBody = LogUtils.truncate(maskedRequestBody, LogConst.MAX_BODY_LEN);
                 }
             }

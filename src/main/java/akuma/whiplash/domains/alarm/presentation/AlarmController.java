@@ -4,6 +4,7 @@ import static akuma.whiplash.domains.ad.exception.AdErrorCode.*;
 import static akuma.whiplash.domains.alarm.exception.AlarmErrorCode.*;
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.PERMISSION_DENIED;
 import static akuma.whiplash.domains.member.exception.MemberErrorCode.MEMBER_NOT_FOUND;
+import static akuma.whiplash.domains.device.exception.DeviceErrorCode.DEVICE_NOT_FOUND;
 
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmAdActionRequest;
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmCheckinRequest;
@@ -41,7 +42,7 @@ public class AlarmController {
 
     private final AlarmUseCase alarmUseCase;
 
-    @CustomErrorCodes(memberErrorCodes = {MEMBER_NOT_FOUND}, alarmErrorCodes = {DUPLICATE_ALARM_PURPOSE})
+    @CustomErrorCodes(memberErrorCodes = {MEMBER_NOT_FOUND}, deviceErrorCodes = {DEVICE_NOT_FOUND})
     @Operation(summary = "알람 등록", description = "사용자가 알람을 등록합니다.")
     @PostMapping
     public ApplicationResponse<CreateAlarmResponse> createAlarm(@AuthenticationPrincipal MemberContext memberContext, @RequestBody @Valid AlarmRegisterRequest request) {

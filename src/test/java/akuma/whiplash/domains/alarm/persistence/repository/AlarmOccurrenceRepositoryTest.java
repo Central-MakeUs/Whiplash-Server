@@ -165,6 +165,37 @@ class AlarmOccurrenceRepositoryTest {
         }
     }
 
+    @Nested
+    @DisplayName("findDueScheduledOccurrencesForUpdate - 도래한 회차 잠금 조회")
+    class FindDueScheduledOccurrencesForUpdateTest {
+
+        @Test
+        @DisplayName("성공: 활성 알람의 도래한 SCHEDULED 회차만 반환한다")
+        void success() {
+            // given
+            MemberEntity member = memberRepository.save(MemberFixture.MEMBER_10.toEntity());
+            AlarmEntity activeAlarm = alarmRepository.save(AlarmFixture.ALARM_10.toEntity(member));
+            AlarmEntity deletedAlarm = AlarmFixture.ALARM_11.toEntity(member);
+            deletedAlarm.markDeleted();
+            alarmRepository.save(deletedAlarm);
+            LocalDateTime now = LocalDateTime.of(2026, 5, 2, 14, 30);
+
+            AlarmOccurrenceEntity due = buildOccurrence(activeAlarm, now.minusMinutes(1), OccurrenceStatus.SCHEDULED);
+            AlarmOccurrenceEntity future = buildOccurrence(activeAlarm, now.plusDays(1), OccurrenceStatus.SCHEDULED);
+            AlarmOccurrenceEntity deletedAlarmDue = buildOccurrence(deletedAlarm, now.minusMinutes(2), OccurrenceStatus.SCHEDULED);
+            alarmOccurrenceRepository.saveAll(List.of(due, future, deletedAlarmDue));
+
+            // when
+            List<AlarmOccurrenceEntity> result = alarmOccurrenceRepository.findDueScheduledOccurrencesForUpdate(
+                OccurrenceStatus.SCHEDULED,
+                now
+            );
+
+            // then
+            assertThat(result).extracting(AlarmOccurrenceEntity::getId).containsExactly(due.getId());
+        }
+    }
+
     private AlarmOccurrenceEntity buildOccurrence(
         AlarmEntity alarm,
         LocalDateTime scheduledAt,
