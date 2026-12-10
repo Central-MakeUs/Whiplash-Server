@@ -24,7 +24,7 @@ public class AlarmDeactivationLogService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveCheckinSuccessLog(AlarmCheckinCompletedEvent event) {
         AlarmOccurrenceEntity occurrence = alarmOccurrenceRepository.getReferenceById(event.occurrenceId());
-        MemberEntity member = memberRepository.getReferenceById(event.memberId());
+        MemberEntity member = event.memberId() == null ? null : memberRepository.getReferenceById(event.memberId());
 
         AlarmDeactivationLogEntity deactivationLog = AlarmMapper.mapToAlarmDeactivationLogEntity(
             occurrence,

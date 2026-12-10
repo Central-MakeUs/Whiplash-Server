@@ -9,8 +9,8 @@ import akuma.whiplash.domains.alarm.application.dto.response.AlarmCheckinRespons
 import akuma.whiplash.domains.alarm.application.dto.response.AlarmDeactivationResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.CreateAlarmResponse;
 import java.time.ZoneId;
-import java.util.Set;
 import java.util.UUID;
+import java.util.Set;
 
 public interface AlarmCommandService {
 
@@ -21,6 +21,9 @@ public interface AlarmCommandService {
     AlarmAdSessionCreateResponse createDeleteAdSession(Long memberId, String deviceId, Long alarmId);
     void removeAlarmByAd(Long memberId, String deviceId, Long alarmId, AlarmAdActionRequest request);
     AlarmCheckinResponse checkinAlarm(Long memberId, Long alarmId, AlarmCheckinRequest request);
+    AlarmAdSessionCreateResponse createInstallationOffAdSession(UUID deviceId, Long alarmId, AlarmOffAdSessionCreateRequest request);
+    AlarmDeactivationResponse deactivateInstallationByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request);
+    AlarmCheckinResponse checkinInstallationAlarm(UUID deviceId, Long alarmId, AlarmCheckinRequest request);
     void ringAlarm(Long memberId, Long alarmId, String deviceId);
     void markReminderSent(Set<Long> occurrenceIds);
 }

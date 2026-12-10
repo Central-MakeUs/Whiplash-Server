@@ -15,8 +15,12 @@ import akuma.whiplash.domains.ad.domain.service.AdSessionService;
 import akuma.whiplash.domains.ad.persistence.entity.AdSessionEntity;
 import akuma.whiplash.domains.ad.persistence.repository.AdSessionRepository;
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmAdActionRequest;
+import akuma.whiplash.domains.alarm.application.dto.request.AlarmCheckinRequest;
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmOffAdSessionCreateRequest;
 import akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus;
+import akuma.whiplash.domains.alarm.domain.constant.AlarmStatus;
+import akuma.whiplash.domains.alarm.domain.constant.LocationSource;
+import akuma.whiplash.domains.alarm.application.event.AlarmCheckinCompletedEvent;
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmEntity;
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmOccurrenceEntity;
 import akuma.whiplash.domains.alarm.persistence.repository.*;
@@ -24,9 +28,12 @@ import akuma.whiplash.domains.member.persistence.entity.MemberEntity;
 import akuma.whiplash.domains.member.persistence.repository.*;
 import akuma.whiplash.domains.payment.persistence.repository.PaymentRepository;
 import akuma.whiplash.global.util.date.TimeProvider;
+import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -102,6 +109,62 @@ class AlarmCommandServiceTest {
             assertThat(occurrence.getStatus()).isEqualTo(OccurrenceStatus.WATCH_AD);
             assertThat(session.getStatus()).isEqualTo(AdSessionStatus.CONSUMED);
             verify(alarmDeactivationLogRepository).save(any());
+        }
+
+        @Test
+        @DisplayName("게스트 설치의 도착 인증은 회원 없이 회차를 해제하고 설치 ID를 기록한다")
+        void checkinsInstallationAlarm() {
+            UUID installationId = UUID.randomUUID();
+            AlarmEntity alarm = AlarmEntity.builder().id(40L).device(DeviceEntity.builder().deviceId(installationId).build())
+                .time(LocalTime.of(14, 0)).repeatDays(List.of()).status(AlarmStatus.ACTIVE)
+                .locationSource(LocationSource.USER_PIN).latitude(37.0).longitude(127.0).build();
+            AlarmOccurrenceEntity occurrence = AlarmOccurrenceEntity.builder().id(41L).alarm(alarm)
+                .scheduledAt(NOW.minusMinutes(1)).occurrenceDate(NOW.toLocalDate()).occurrenceTime(NOW.toLocalTime())
+                .status(OccurrenceStatus.SCHEDULED).build();
+            given(alarmRepository.findInstallationAlarmForUpdate(alarm.getId(), installationId)).willReturn(Optional.of(alarm));
+            given(alarmOccurrenceRepository.findByIdAndAlarmId(occurrence.getId(), alarm.getId())).willReturn(Optional.of(occurrence));
+            given(alarmOccurrenceRepository.findNextScheduledByAlarmIds(List.of(alarm.getId()), OccurrenceStatus.SCHEDULED, NOW))
+                .willReturn(List.of());
+
+            alarmCommandService.checkinInstallationAlarm(installationId, alarm.getId(),
+                new AlarmCheckinRequest(occurrence.getId(), "spoofed-device", 37.0, 127.0));
+
+            assertThat(occurrence.getStatus()).isEqualTo(OccurrenceStatus.CHECKIN);
+            org.mockito.ArgumentCaptor<AlarmCheckinCompletedEvent> event = org.mockito.ArgumentCaptor.forClass(AlarmCheckinCompletedEvent.class);
+            verify(eventPublisher).publishEvent(event.capture());
+            assertThat(event.getValue().memberId()).isNull();
+            assertThat(event.getValue().deviceId()).isEqualTo(installationId.toString());
+        }
+
+        @Test
+        @DisplayName("게스트의 검증된 광고 세션은 현재 회차만 해제하고 설치 ID를 기록한다")
+        void deactivatesInstallationByAd() {
+            UUID installationId = UUID.randomUUID();
+            AlarmEntity alarm = AlarmEntity.builder().id(50L).device(DeviceEntity.builder().deviceId(installationId).build())
+                .time(LocalTime.of(14, 0)).repeatDays(List.of()).status(AlarmStatus.ACTIVE).build();
+            AlarmOccurrenceEntity occurrence = AlarmOccurrenceEntity.builder().id(51L).alarm(alarm)
+                .scheduledAt(NOW.minusMinutes(1)).occurrenceDate(NOW.toLocalDate()).occurrenceTime(NOW.toLocalTime())
+                .status(OccurrenceStatus.RINGING).build();
+            AdSessionEntity session = AdSessionEntity.builder().adSessionId("guest-session").member(null).alarm(alarm)
+                .alarmOccurrence(occurrence).deviceId(installationId.toString()).purpose(AdPurpose.STOP_ALARM)
+                .status(AdSessionStatus.VERIFIED).expiresAt(NOW.plusMinutes(10)).build();
+            given(alarmRepository.findInstallationAlarmForUpdate(alarm.getId(), installationId)).willReturn(Optional.of(alarm));
+            given(adSessionService.getSessionTarget("guest-session")).willReturn(session);
+            given(alarmOccurrenceRepository.findByIdAndAlarmId(occurrence.getId(), alarm.getId())).willReturn(Optional.of(occurrence));
+            given(adSessionService.getVerifiedSessionForConsume("guest-session", null, alarm.getId(), installationId.toString(),
+                AdPurpose.STOP_ALARM, occurrence.getId())).willReturn(session);
+            given(alarmOccurrenceRepository.findNextScheduledByAlarmIds(List.of(alarm.getId()), OccurrenceStatus.SCHEDULED, NOW))
+                .willReturn(List.of());
+
+            alarmCommandService.deactivateInstallationByAd(installationId, alarm.getId(), new AlarmAdActionRequest("guest-session"));
+
+            assertThat(occurrence.getStatus()).isEqualTo(OccurrenceStatus.WATCH_AD);
+            assertThat(session.getStatus()).isEqualTo(AdSessionStatus.CONSUMED);
+            org.mockito.ArgumentCaptor<akuma.whiplash.domains.alarm.persistence.entity.AlarmDeactivationLogEntity> log =
+                org.mockito.ArgumentCaptor.forClass(akuma.whiplash.domains.alarm.persistence.entity.AlarmDeactivationLogEntity.class);
+            verify(alarmDeactivationLogRepository).save(log.capture());
+            assertThat(log.getValue().getMember()).isNull();
+            assertThat(log.getValue().getRequestDeviceId()).isEqualTo(installationId.toString());
         }
 
         @Test

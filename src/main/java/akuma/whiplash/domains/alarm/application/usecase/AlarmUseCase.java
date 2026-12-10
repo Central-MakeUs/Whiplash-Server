@@ -44,6 +44,22 @@ public class AlarmUseCase {
         return alarmQueryService.getInstallationSyncAlarms(deviceId, zone);
     }
 
+    public AlarmAdSessionCreateResponse createInstallationOffAdSession(UUID deviceId, Long alarmId, AlarmOffAdSessionCreateRequest request) {
+        return alarmCommandService.createInstallationOffAdSession(deviceId, alarmId, request);
+    }
+
+    public AlarmDeactivationResponse deactivateInstallationByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request) {
+        return alarmCommandService.deactivateInstallationByAd(deviceId, alarmId, request);
+    }
+
+    public AlarmCheckinResponse checkinInstallationAlarm(UUID deviceId, Long alarmId, AlarmCheckinRequest request) {
+        return alarmCommandService.checkinInstallationAlarm(deviceId, alarmId, request);
+    }
+
+    public LocationPreparationResponse getInstallationLocationPreparation(UUID deviceId, Long alarmId, Long occurrenceId) {
+        return alarmLocationPreparationService.getInstallationLocationPreparation(deviceId, alarmId, occurrenceId);
+    }
+
     public CreateAlarmResponse createAlarm(AlarmRegisterRequest request, Long memberId, String deviceId) {
         return alarmCommandService.createAlarm(request, memberId, deviceId);
     }

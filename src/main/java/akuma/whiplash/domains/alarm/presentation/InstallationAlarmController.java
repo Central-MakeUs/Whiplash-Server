@@ -2,12 +2,20 @@ package akuma.whiplash.domains.alarm.presentation;
 
 import static akuma.whiplash.domains.alarm.exception.AlarmErrorCode.*;
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.*;
+import static akuma.whiplash.domains.ad.exception.AdErrorCode.*;
 import static akuma.whiplash.global.response.code.CommonErrorCode.METHOD_ARGUMENT_NOT_VALID;
 
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmRegisterRequest;
+import akuma.whiplash.domains.alarm.application.dto.request.AlarmAdActionRequest;
+import akuma.whiplash.domains.alarm.application.dto.request.AlarmCheckinRequest;
+import akuma.whiplash.domains.alarm.application.dto.request.AlarmOffAdSessionCreateRequest;
+import akuma.whiplash.domains.alarm.application.dto.response.AlarmAdSessionCreateResponse;
+import akuma.whiplash.domains.alarm.application.dto.response.AlarmCheckinResponse;
+import akuma.whiplash.domains.alarm.application.dto.response.AlarmDeactivationResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.AlarmSyncResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.CreateAlarmResponse;
 import akuma.whiplash.domains.alarm.application.dto.response.GetAlarmsResponse;
+import akuma.whiplash.domains.alarm.application.dto.response.LocationPreparationResponse;
 import akuma.whiplash.domains.alarm.application.usecase.AlarmUseCase;
 import akuma.whiplash.global.annotation.swagger.CustomErrorCodes;
 import akuma.whiplash.global.config.security.jwt.InstallationPrincipal;
@@ -64,5 +72,47 @@ public class InstallationAlarmController {
         @RequestHeader("X-Time-Zone") @IanaTimeZoneFormat(message = "METHOD_ARGUMENT_NOT_VALID") String timeZone
     ) {
         return ApplicationResponse.onSuccess(alarmUseCase.getInstallationSyncAlarms(installation.deviceId(), ZoneId.of(timeZone)));
+    }
+
+    @PostMapping("/{alarmId}/off/ad-session")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND, ALARM_OCCURRENCE_NOT_FOUND, ALREADY_DEACTIVATED, CHECKIN_NOT_YET_AVAILABLE},
+        authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<AlarmAdSessionCreateResponse> createOffAdSession(
+        @AuthenticationPrincipal InstallationPrincipal installation, @PathVariable Long alarmId,
+        @Valid @RequestBody AlarmOffAdSessionCreateRequest request
+    ) {
+        return ApplicationResponse.onSuccess(alarmUseCase.createInstallationOffAdSession(installation.deviceId(), alarmId, request));
+    }
+
+    @PostMapping("/{alarmId}/off/ad")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND, ALARM_OCCURRENCE_NOT_FOUND, ALREADY_DEACTIVATED, CHECKIN_NOT_YET_AVAILABLE},
+        adErrorCodes = {AD_SESSION_NOT_VERIFIED, AD_SESSION_EXPIRED, AD_SESSION_MISMATCH, AD_SESSION_NOT_FOUND, AD_SESSION_ALREADY_CONSUMED},
+        authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<AlarmDeactivationResponse> deactivateByAd(
+        @AuthenticationPrincipal InstallationPrincipal installation, @PathVariable Long alarmId,
+        @Valid @RequestBody AlarmAdActionRequest request
+    ) {
+        return ApplicationResponse.onSuccess(alarmUseCase.deactivateInstallationByAd(installation.deviceId(), alarmId, request));
+    }
+
+    @PostMapping("/{alarmId}/off/checkin")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND, ALARM_OCCURRENCE_NOT_FOUND, CHECKIN_OUT_OF_RANGE, ALREADY_DEACTIVATED,
+        CHECKIN_NOT_YET_AVAILABLE, ALARM_LOCATION_NOT_READY}, authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<AlarmCheckinResponse> checkin(
+        @AuthenticationPrincipal InstallationPrincipal installation, @PathVariable Long alarmId,
+        @Valid @RequestBody AlarmCheckinRequest request
+    ) {
+        return ApplicationResponse.onSuccess(alarmUseCase.checkinInstallationAlarm(installation.deviceId(), alarmId, request));
+    }
+
+    @PostMapping("/{alarmId}/occurrences/{occurrenceId}/destination")
+    @CustomErrorCodes(alarmErrorCodes = {ALARM_NOT_FOUND, ALARM_OCCURRENCE_NOT_FOUND, ALREADY_DEACTIVATED, CHECKIN_NOT_YET_AVAILABLE},
+        authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    public ApplicationResponse<LocationPreparationResponse> getLocationPreparation(
+        @AuthenticationPrincipal InstallationPrincipal installation,
+        @PathVariable @jakarta.validation.constraints.Positive Long alarmId,
+        @PathVariable @jakarta.validation.constraints.Positive Long occurrenceId
+    ) {
+        return ApplicationResponse.onSuccess(alarmUseCase.getInstallationLocationPreparation(installation.deviceId(), alarmId, occurrenceId));
     }
 }

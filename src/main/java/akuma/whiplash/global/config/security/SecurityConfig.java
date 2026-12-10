@@ -50,7 +50,7 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/installations/me", "/api/v1/installations/alarms", "/api/v1/installations/alarms/sync")
                 .hasAuthority(InstallationPrincipal.AUTHORITY)
-                .requestMatchers(HttpMethod.POST, "/api/v1/installations/alarms")
+                .requestMatchers(HttpMethod.POST, "/api/v1/installations/alarms", "/api/v1/installations/alarms/**")
                 .hasAuthority(InstallationPrincipal.AUTHORITY)
                 .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(USER))
                 .hasAnyAuthority(USER.name(), ADMIN.name())

@@ -219,6 +219,10 @@ class InstallationAlarmControllerIntegrationTest {
                     mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, memberToken).header("X-Time-Zone", ZONE))
                         .andExpect(status().isForbidden());
                 }
+                mockMvc.perform(post(BASE + "/999/off/checkin").header(HttpHeaders.AUTHORIZATION, memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occurrenceId\":1,\"deviceId\":\"other\",\"latitude\":37.0,\"longitude\":127.0}"))
+                    .andExpect(status().isForbidden());
                 read(installationToken, BASE).andExpect(jsonPath("$.result.alarms").isEmpty());
             } finally {
                 members.delete(member);

@@ -20,7 +20,7 @@ public interface AlarmRepository extends JpaRepository<AlarmEntity, Long> {
     @Query("""
         SELECT a
         FROM AlarmEntity a
-        JOIN FETCH a.member
+        LEFT JOIN FETCH a.member
         WHERE a.id = :alarmId
     """)
     Optional<AlarmEntity> findByIdWithMember(@Param("alarmId") Long alarmId);
@@ -29,10 +29,20 @@ public interface AlarmRepository extends JpaRepository<AlarmEntity, Long> {
     @Query("""
         SELECT a
         FROM AlarmEntity a
-        JOIN FETCH a.member
+        LEFT JOIN FETCH a.member
         WHERE a.id = :alarmId
     """)
     Optional<AlarmEntity> findByIdWithMemberForUpdate(@Param("alarmId") Long alarmId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT a FROM AlarmEntity a LEFT JOIN FETCH a.member LEFT JOIN FETCH a.device d
+        WHERE a.id = :alarmId AND d.deviceId = :deviceId
+    """)
+    Optional<AlarmEntity> findInstallationAlarmForUpdate(@Param("alarmId") Long alarmId,
+                                                          @Param("deviceId") UUID deviceId);
+
+    Optional<AlarmEntity> findByIdAndDevice_DeviceIdAndStatusNot(Long alarmId, UUID deviceId, AlarmStatus status);
 
     List<AlarmEntity> findAllByMemberId(Long memberId);
 
