@@ -21,4 +21,8 @@ public class InstallationUseCase {
         );
         return new InstallationTokenResponse("Bearer " + jwtProvider.createInstallationAccessToken(device.getDeviceId()));
     }
+
+    public void registerFcmToken(UUID deviceId, String fcmToken) {
+        installationCommandService.registerFcmToken(deviceId, fcmToken);
+    }
 }

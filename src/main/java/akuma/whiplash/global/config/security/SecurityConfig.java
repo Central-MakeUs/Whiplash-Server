@@ -50,6 +50,8 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/installations/me", "/api/v1/installations/alarms", "/api/v1/installations/alarms/sync")
                 .hasAuthority(InstallationPrincipal.AUTHORITY)
+                .requestMatchers(HttpMethod.PUT, "/api/v1/installations/fcm-token")
+                .hasAuthority(InstallationPrincipal.AUTHORITY)
                 .requestMatchers(HttpMethod.POST, "/api/v1/installations/alarms", "/api/v1/installations/alarms/**")
                 .hasAuthority(InstallationPrincipal.AUTHORITY)
                 .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(USER))
@@ -86,6 +88,7 @@ public class SecurityConfig {
             "POST",
             "DELETE",
             "PATCH",
+            "PUT",
             "OPTIONS"
         ));
 

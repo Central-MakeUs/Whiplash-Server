@@ -13,6 +13,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PostConstruct;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -99,12 +100,13 @@ public class AlarmRingingNotificationScheduler {
 
         // ── 구간 2: Redis FCM 토큰 조회 + 발송 대상 조립 ─────────────────────────
         List<RingingPushTargetDto> targets = infos.stream()
-            .flatMap(info -> redisService.getFcmTokens(info.memberId()).stream()
+            .flatMap(info -> getTokens(info).stream()
                     .map(token -> RingingPushTargetDto.builder()
                         .token(token)
                         .alarmId(info.alarmId())
                         .occurrenceId(info.occurrenceId())
                         .memberId(info.memberId())
+                        .installationId(info.installationId())
                     .build()))
             .toList();
 
@@ -122,5 +124,14 @@ public class AlarmRingingNotificationScheduler {
 
         ringingPushSuccessCounter.increment(result.getSuccessCount());
         ringingPushFailureCounter.increment(result.getFailedCount());
+    }
+
+    private Set<String> getTokens(RingingPushInfo info) {
+        if (info.memberId() != null) {
+            return redisService.getFcmTokens(info.memberId());
+        }
+        return info.installationId() == null
+            ? Set.of()
+            : redisService.getInstallationFcmToken(info.installationId().toString()).map(Set::of).orElseGet(Set::of);
     }
 }

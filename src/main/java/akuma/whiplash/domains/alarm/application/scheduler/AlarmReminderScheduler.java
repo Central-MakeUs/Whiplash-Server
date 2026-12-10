@@ -71,11 +71,11 @@ public class AlarmReminderScheduler {
 
         // 2. Redis에서 FCM 토큰 조회 → push 대상 생성
         List<PushTargetDto> targets = infos.stream()
-            .flatMap(info ->
-                redisService.getFcmTokens(info.memberId()).stream()
+            .flatMap(info -> getTokens(info).stream()
                     .map(token -> PushTargetDto.builder()
                         .token(token)
                         .memberId(info.memberId())
+                        .installationId(info.installationId())
                         .alarmId(info.alarmId())
                         .occurrenceId(info.occurrenceId())
                         .build()
@@ -115,10 +115,26 @@ public class AlarmReminderScheduler {
                 .count();
         }
 
+        for (Map.Entry<java.util.UUID, List<String>> e : result.getInstallationToTokens().entrySet()) {
+            invalidCount += (int) e.getValue().stream()
+                .filter(invalidTokenSet::contains)
+                .peek(token -> redisService.removeInvalidInstallationFcmToken(e.getKey().toString(), token))
+                .count();
+        }
+
         // 제거된 무효 토큰 개수 기록
         if (invalidCount > 0) {
             invalidFcmTokenCounter.increment(invalidCount);
         }
+    }
+
+    private Set<String> getTokens(OccurrencePushInfo info) {
+        if (info.memberId() != null) {
+            return redisService.getFcmTokens(info.memberId());
+        }
+        return info.installationId() == null
+            ? Set.of()
+            : redisService.getInstallationFcmToken(info.installationId().toString()).map(Set::of).orElseGet(Set::of);
     }
 
 }

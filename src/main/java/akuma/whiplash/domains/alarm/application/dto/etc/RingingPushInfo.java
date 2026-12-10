@@ -6,6 +6,11 @@ import lombok.Builder;
 public record RingingPushInfo(
     Long occurrenceId,
     Long alarmId,
-    Long memberId
+    Long memberId,
+    java.util.UUID installationId
 ) {
+
+    public RingingPushInfo(Long occurrenceId, Long alarmId, Long memberId) {
+        this(occurrenceId, alarmId, memberId, null);
+    }
 }

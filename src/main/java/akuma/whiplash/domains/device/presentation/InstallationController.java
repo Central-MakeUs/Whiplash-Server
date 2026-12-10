@@ -5,7 +5,9 @@ import static akuma.whiplash.domains.auth.exception.AuthErrorCode.PERMISSION_DEN
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.TOKEN_EXPIRED;
 import static akuma.whiplash.global.response.code.CommonErrorCode.BAD_REQUEST;
 import static akuma.whiplash.global.response.code.CommonErrorCode.METHOD_ARGUMENT_NOT_VALID;
+import static akuma.whiplash.domains.device.exception.DeviceErrorCode.DEVICE_NOT_FOUND;
 
+import akuma.whiplash.domains.device.application.dto.request.InstallationFcmTokenRequest;
 import akuma.whiplash.domains.device.application.dto.request.InstallationTokenRequest;
 import akuma.whiplash.domains.device.application.dto.response.InstallationTokenResponse;
 import akuma.whiplash.domains.device.application.usecase.InstallationUseCase;
@@ -19,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,5 +46,17 @@ public class InstallationController {
     @GetMapping("/me")
     public ApplicationResponse<InstallationPrincipal> getInstallation(@AuthenticationPrincipal InstallationPrincipal installation) {
         return ApplicationResponse.onSuccess(installation);
+    }
+
+    @CustomErrorCodes(commonErrorCodes = METHOD_ARGUMENT_NOT_VALID,
+        deviceErrorCodes = {DEVICE_NOT_FOUND}, authErrorCodes = {INVALID_TOKEN, TOKEN_EXPIRED, PERMISSION_DENIED})
+    @Operation(summary = "설치 FCM 토큰 등록", description = "인증된 설치의 푸시 토큰을 등록하거나 갱신합니다.")
+    @PutMapping("/fcm-token")
+    public ApplicationResponse<Void> registerFcmToken(
+        @AuthenticationPrincipal InstallationPrincipal installation,
+        @Valid @RequestBody InstallationFcmTokenRequest request
+    ) {
+        installationUseCase.registerFcmToken(installation.deviceId(), request.fcmToken());
+        return ApplicationResponse.onSuccess();
     }
 }

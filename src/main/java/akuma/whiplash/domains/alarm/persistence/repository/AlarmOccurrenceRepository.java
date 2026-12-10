@@ -130,10 +130,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     void deleteByMemberId(@Param("memberId") Long memberId);
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime BETWEEN :start AND :end
       AND o.status = :status
@@ -147,10 +148,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime >= :start
       AND o.status = :status
@@ -163,10 +165,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime <= :end
       AND o.status = :status
@@ -179,10 +182,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.scheduledAt BETWEEN :startInclusive AND :endInclusive
       AND o.status = :status
       AND o.reminderSent = false
@@ -203,10 +207,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     void markReminderSentIn(@Param("ids") Set<Long> ids);
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.RingingPushInfo(o.id, a.id, m.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.RingingPushInfo(o.id, a.id, m.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.alarmRinging = true
       AND o.status = :status
       AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE

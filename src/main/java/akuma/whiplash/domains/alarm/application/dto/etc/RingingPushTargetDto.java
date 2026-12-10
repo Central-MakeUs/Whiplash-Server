@@ -7,6 +7,7 @@ public record RingingPushTargetDto(
     String token,
     Long alarmId,
     Long occurrenceId,
-    Long memberId
+    Long memberId,
+    java.util.UUID installationId
 ) {
 }
