@@ -212,6 +212,15 @@ public class AlarmQueryServiceImpl implements AlarmQueryService {
         return alarmOccurrenceRepository.findRingingNotificationTargets(OccurrenceStatus.RINGING);
     }
 
+    @Override
+    @Transactional
+    public void closeMissedOccurrencesBeforeNextRound() {
+        LocalDateTime now = timeProvider.now();
+        List<AlarmOccurrenceEntity> expiredOccurrences =
+            alarmOccurrenceRepository.findRingingOccurrencesWithStartedNextRound(OccurrenceStatus.RINGING, now);
+        expiredOccurrences.forEach(occurrence -> occurrence.markMissed(now));
+    }
+
     private ZoneId resolveMemberZone(Long memberId, String deviceId) {
         return memberDeviceRepository.findByMember_IdAndDeviceId(memberId, deviceId)
             .map(MemberDeviceEntity::getTimeZone)

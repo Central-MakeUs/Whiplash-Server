@@ -219,6 +219,24 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     List<RingingPushInfo> findRingingNotificationTargets(@Param("status") OccurrenceStatus status);
 
     @Query("""
+        SELECT ao
+        FROM AlarmOccurrenceEntity ao
+        WHERE ao.status = :ringingStatus
+          AND ao.alarmRinging = true
+          AND EXISTS (
+              SELECT nextOccurrence.id
+              FROM AlarmOccurrenceEntity nextOccurrence
+              WHERE nextOccurrence.alarm.id = ao.alarm.id
+                AND nextOccurrence.scheduledAt > ao.scheduledAt
+                AND nextOccurrence.scheduledAt <= :now
+          )
+        """)
+    List<AlarmOccurrenceEntity> findRingingOccurrencesWithStartedNextRound(
+        @Param("ringingStatus") OccurrenceStatus ringingStatus,
+        @Param("now") LocalDateTime now
+    );
+
+    @Query("""
     SELECT ao FROM AlarmOccurrenceEntity ao
     JOIN FETCH ao.alarm
     WHERE ao.alarm.id IN :alarmIds
