@@ -29,6 +29,20 @@ public class InstallationAlarmTimeZoneService {
     public DeviceEntity getDeviceInTimeZone(UUID deviceId, ZoneId zone) {
         DeviceEntity device = devices.findByDeviceIdForUpdate(deviceId)
             .orElseThrow(() -> ApplicationException.from(INVALID_TOKEN));
+        return updateDeviceTimeZone(device, zone);
+    }
+
+    @Transactional
+    public boolean updateTimeZoneIfRegistered(UUID deviceId, ZoneId zone) {
+        return devices.findByDeviceIdForUpdate(deviceId)
+            .map(device -> {
+                updateDeviceTimeZone(device, zone);
+                return true;
+            })
+            .orElse(false);
+    }
+
+    private DeviceEntity updateDeviceTimeZone(DeviceEntity device, ZoneId zone) {
         if (zone.getId().equals(device.getTimeZone())) {
             return device;
         }

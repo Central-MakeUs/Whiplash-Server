@@ -50,7 +50,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +115,50 @@ class AlarmControllerIntegrationTest {
     @Nested
     @DisplayName("createAlarm - 알람 장소 등록")
     class CreateAlarmTest {
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("성공: 소셜 로그인 후 설치 등록을 마치면 회원 알람을 생성할 수 있다")
+        void success_memberAlarmAfterInstallationRegistration() throws Exception {
+            MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
+            UUID deviceId = UUID.randomUUID();
+            testDeviceIds.add(deviceId);
+            MemberDeviceEntity memberDevice = memberDeviceRepository.save(MemberDeviceEntity.builder()
+                .member(member)
+                .deviceId(deviceId.toString())
+                .platform("IOS")
+                .fcmToken("ios-fcm-token")
+                .isLoggedIn(true)
+                .appVersion("1.0.0")
+                .osVersion("17")
+                .timeZone("America/Los_Angeles")
+                .lastActiveAt(FIXED_NOW)
+                .build());
+            String installationSecret = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+
+            mockMvc.perform(post("/api/v1/installations/token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of(
+                        "deviceId", deviceId,
+                        "installationSecret", installationSecret))))
+                .andExpect(status().isOk());
+
+            AlarmRegisterRequest request = new AlarmRegisterRequest(
+                new PlaceRequest("서울특별시 중구 세종대로 110", 37.5665, 126.978, null, null),
+                "회원 알람", LocalTime.of(7, 0), List.of("MONDAY"), "KARINA_SCOLDING");
+
+            mockMvc.perform(post(BASE)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(member, memberDevice.getDeviceId()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+            assertThat(deviceRepository.findByDeviceId(deviceId)).isPresent();
+            AlarmEntity alarm = alarmRepository.findAllByDevice_DeviceIdAndStatusNot(deviceId, AlarmStatus.DELETED)
+                .stream().findFirst().orElseThrow();
+            assertThat(alarmRepository.findByIdWithMember(alarm.getId()).orElseThrow().getMember().getId())
+                .isEqualTo(member.getId());
+        }
 
         @Test
         @Transactional(propagation = Propagation.NOT_SUPPORTED)
