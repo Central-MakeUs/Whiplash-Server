@@ -2,7 +2,6 @@ package akuma.whiplash.global.config.security.jwt;
 
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.INVALID_TOKEN;
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.TOKEN_EXPIRED;
-import static akuma.whiplash.domains.auth.exception.AuthErrorCode.TOKEN_NOT_FOUND;
 import static akuma.whiplash.global.config.security.jwt.constants.TokenType.REFRESH;
 
 import akuma.whiplash.domains.auth.application.dto.etc.MemberContext;
@@ -17,12 +16,14 @@ import akuma.whiplash.infrastructure.redis.RedisRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,29 +50,33 @@ public class JwtUtils {
     private static final String ROLE = "role";
     private static final String TYPE = "type";
 
-    public void validateToken(HttpServletResponse response, String token, TokenType tokenType) {
+    public Authentication getAuthentication(String token, TokenType expectedType) {
         try {
             Claims claims = parseClaims(token);
-            if (!claims.get(TYPE).equals(tokenType.name())) {
+            String type = claims.get(TYPE, String.class);
+            if (expectedType == TokenType.ACCESS && TokenType.INSTALLATION_ACCESS.name().equals(type)) {
+                var principal = new InstallationPrincipal(UUID.fromString(claims.getSubject()));
+                return new UsernamePasswordAuthenticationToken(principal, null,
+                    List.of(new SimpleGrantedAuthority(InstallationPrincipal.AUTHORITY)));
+            }
+            if (!expectedType.name().equals(type)) {
                 throw ApplicationException.from(INVALID_TOKEN);
             }
-
-            if (tokenType.equals(REFRESH)) {
-                Long memberId = getMemberIdFromToken(claims);
-                String deviceId = getDeviceIdFromToken(claims);
-                validateRefreshTokenExists(token, memberId, deviceId);
+            if (expectedType == REFRESH) {
+                validateRefreshTokenExists(token, getMemberIdFromToken(claims), getDeviceIdFromToken(claims));
             }
+            return getMemberAuthentication(claims);
         } catch (ExpiredJwtException e) {
             throw ApplicationException.from(TOKEN_EXPIRED);
-        } catch (Exception e) {
+        } catch (JwtException | IllegalArgumentException e) {
             throw ApplicationException.from(INVALID_TOKEN);
         }
     }
 
-    public void validateRefreshTokenExists(String refreshTokenFromClient, Long memberId, String deviceId) {
+    private void validateRefreshTokenExists(String refreshTokenFromClient, Long memberId, String deviceId) {
         String refreshTokenInRedis = redisRepository
             .getValues(REFRESH + ":" + memberId + ":" + deviceId)
-            .orElseThrow(() -> ApplicationException.from(TOKEN_NOT_FOUND));
+            .orElseThrow(() -> ApplicationException.from(INVALID_TOKEN));
 
         // 재사용/탈취 의심 → 정책에 따라 해당 키 삭제, 전체 디바이스 무효화도 가능
         if (!refreshTokenInRedis.equals(refreshTokenFromClient)) {
@@ -83,8 +88,7 @@ public class JwtUtils {
         redisRepository.deleteValues(REFRESH + ":" + memberId + ":" + deviceId);
     }
 
-    public Authentication getAuthentication(String token) throws ApplicationException {
-        Claims claims = parseClaims(token);
+    private Authentication getMemberAuthentication(Claims claims) {
         List<GrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(claims.get(ROLE).toString()));
 
         Long memberId = getMemberIdFromToken(claims);

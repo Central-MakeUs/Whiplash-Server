@@ -19,7 +19,7 @@ public final class LogUtils {
     private static final Set<String> SENSITIVE_KEYS = Set.of(
         "password", "passwd", "pwd", "authorization", "accesstoken", "refreshtoken",
         "token", "sessiontoken", "session_token", "secret", "apikey", "privatekey", "email", "phone", "ssn", "address",
-        "deviceid", "clientid", "sessionid", "fcmtoken", "paymentid", "adprooftoken",
+        "installationsecret", "deviceid", "clientid", "sessionid", "fcmtoken", "paymentid", "adprooftoken",
         "latitude", "longitude", "googleplaceid", "google_place_id", "placeid", "place_id"
     );
 
