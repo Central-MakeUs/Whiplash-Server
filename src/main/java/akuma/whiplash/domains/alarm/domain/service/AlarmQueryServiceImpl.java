@@ -27,6 +27,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,16 @@ public class AlarmQueryServiceImpl implements AlarmQueryService {
         ZoneId memberZone = resolveMemberZone(memberId, deviceId);
         List<AlarmEntity> alarms = alarmRepository.findAllByMemberIdAndStatusNot(memberId, AlarmStatus.DELETED);
 
+        return getAlarmList(alarms, memberZone);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public GetAlarmsResponse getInstallationAlarms(UUID deviceId, ZoneId zone) {
+        return getAlarmList(alarmRepository.findAllByDevice_DeviceIdAndStatusNot(deviceId, AlarmStatus.DELETED), zone);
+    }
+
+    private GetAlarmsResponse getAlarmList(List<AlarmEntity> alarms, ZoneId memberZone) {
         if (alarms.isEmpty()) {
             return GetAlarmsResponse.builder()
                 .timeZone(memberZone.getId())
@@ -149,6 +160,15 @@ public class AlarmQueryServiceImpl implements AlarmQueryService {
 
         // 삭제된 알람은 클라이언트 로컬 예약 대상이 아니므로 제외한다.
         List<AlarmEntity> alarms = alarmRepository.findAllByMemberIdAndStatusNot(memberId, AlarmStatus.DELETED);
+        return getAlarmSync(alarms, memberZone);
+    }
+
+    @Override
+    public AlarmSyncResponse getInstallationSyncAlarms(UUID deviceId, ZoneId zone) {
+        return getAlarmSync(alarmRepository.findAllByDevice_DeviceIdAndStatusNot(deviceId, AlarmStatus.DELETED), zone);
+    }
+
+    private AlarmSyncResponse getAlarmSync(List<AlarmEntity> alarms, ZoneId memberZone) {
         LocalDateTime now = timeProvider.now();
         LocalDateTime serverTime = timeProvider.now(memberZone);
 
@@ -190,6 +210,34 @@ public class AlarmQueryServiceImpl implements AlarmQueryService {
     @Override
     public List<RingingPushInfo> getRingingNotificationTargets() {
         return alarmOccurrenceRepository.findRingingNotificationTargets(OccurrenceStatus.RINGING);
+    }
+
+    @Override
+    @Transactional
+    public void prepareRingingNotificationTargets() {
+        LocalDateTime now = timeProvider.now();
+        List<AlarmOccurrenceEntity> expiredOccurrences =
+            alarmOccurrenceRepository.findRingingOccurrencesWithStartedNextRound(OccurrenceStatus.RINGING, now);
+        expiredOccurrences.forEach(occurrence -> occurrence.markMissed(now));
+
+        List<AlarmOccurrenceEntity> dueOccurrences = alarmOccurrenceRepository.findDueScheduledOccurrencesForUpdate(
+            OccurrenceStatus.SCHEDULED,
+            now
+        );
+        Map<Long, AlarmOccurrenceEntity> latestDueOccurrenceByAlarm = dueOccurrences.stream()
+            .collect(Collectors.toMap(
+                occurrence -> occurrence.getAlarm().getId(),
+                occurrence -> occurrence,
+                (first, second) -> first.getScheduledAt().isAfter(second.getScheduledAt()) ? first : second
+            ));
+        dueOccurrences.forEach(occurrence -> {
+            AlarmOccurrenceEntity latestOccurrence = latestDueOccurrenceByAlarm.get(occurrence.getAlarm().getId());
+            if (!occurrence.getId().equals(latestOccurrence.getId())) {
+                occurrence.markMissed(now);
+                return;
+            }
+            occurrence.startRinging();
+        });
     }
 
     private ZoneId resolveMemberZone(Long memberId, String deviceId) {

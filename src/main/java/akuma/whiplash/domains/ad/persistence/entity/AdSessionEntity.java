@@ -43,7 +43,7 @@ public class AdSessionEntity extends BaseTimeEntity {
     private String adSessionId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false)
+    @JoinColumn(name = "member_id")
     private MemberEntity member;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -128,7 +128,7 @@ public class AdSessionEntity extends BaseTimeEntity {
         if (status != AdSessionStatus.VERIFIED) {
             throw ApplicationException.from(AdErrorCode.AD_SESSION_NOT_VERIFIED);
         }
-        if (!this.member.getId().equals(memberId)
+        if (!java.util.Objects.equals(this.member == null ? null : this.member.getId(), memberId)
             || !this.alarm.getId().equals(alarmId)
             || !this.deviceId.equals(deviceId)
             || this.purpose != purpose

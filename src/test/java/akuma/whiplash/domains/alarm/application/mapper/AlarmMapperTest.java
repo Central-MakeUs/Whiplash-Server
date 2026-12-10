@@ -5,11 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import akuma.whiplash.common.fixture.MemberFixture;
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmRegisterRequest;
 import akuma.whiplash.domains.alarm.application.dto.request.PlaceRequest;
+import akuma.whiplash.domains.alarm.domain.constant.AlarmStatus;
 import akuma.whiplash.domains.alarm.domain.constant.LocationSource;
+import akuma.whiplash.domains.alarm.domain.constant.Weekday;
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmEntity;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,6 +62,25 @@ class AlarmMapperTest {
             assertThat(alarm.getAddress()).isEqualTo("서울특별시 중구 세종대로 110");
             assertThat(alarm.getLocationCachedAt()).isEqualTo(CACHED_AT);
         }
+    }
+
+    @Test
+    @DisplayName("성공: 등록 시각 전에 지나간 회차가 없으면 첫 실제 예약을 표시한다")
+    void skipsUnscheduledPastDateForInstallationAlarm() {
+        // given
+        LocalDate monday = LocalDate.of(2026, 10, 5);
+        AlarmEntity alarm = AlarmEntity.builder().id(1L).clientAlarmId(UUID.randomUUID())
+            .time(LocalTime.of(8, 0)).repeatDays(List.of(Weekday.MONDAY)).status(AlarmStatus.ACTIVE).build();
+
+        // when
+        var preview = AlarmMapper.mapToAlarmPreviewDto(alarm, null, monday.atTime(9, 0), null,
+            monday, monday.plusWeeks(1), monday.plusWeeks(2), Map.of(monday.plusWeeks(1), 2L),
+            ZoneId.of("Asia/Seoul"));
+
+        // then
+        assertThat(preview.nextOccurrence().occurrenceId()).isEqualTo(2L);
+        assertThat(preview.nextNextOccurrence().scheduledDate()).isEqualTo(monday.plusWeeks(2));
+        assertThat(preview.arrivalCheckEnabled()).isFalse();
     }
 
     private AlarmRegisterRequest request(PlaceRequest place) {

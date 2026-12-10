@@ -14,7 +14,10 @@ import akuma.whiplash.domains.alarm.application.dto.response.LocationPreparation
 import akuma.whiplash.domains.alarm.application.service.AlarmLocationPreparationService;
 import akuma.whiplash.domains.alarm.domain.service.AlarmCommandService;
 import akuma.whiplash.domains.alarm.domain.service.AlarmQueryService;
+import akuma.whiplash.domains.alarm.domain.service.InstallationAlarmTimeZoneService;
 import akuma.whiplash.global.annotation.architecture.UseCase;
+import java.time.ZoneId;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 @UseCase
@@ -24,6 +27,46 @@ public class AlarmUseCase {
     private final AlarmCommandService alarmCommandService;
     private final AlarmQueryService alarmQueryService;
     private final AlarmLocationPreparationService alarmLocationPreparationService;
+
+    private final InstallationAlarmTimeZoneService installationAlarmTimeZoneService;
+
+    public CreateAlarmResponse createInstallationAlarm(AlarmRegisterRequest request, UUID deviceId, UUID clientAlarmId, ZoneId zone) {
+        return alarmCommandService.createInstallationAlarm(request, deviceId, clientAlarmId, zone);
+    }
+
+    public GetAlarmsResponse getInstallationAlarms(UUID deviceId, ZoneId zone) {
+        installationAlarmTimeZoneService.getDeviceInTimeZone(deviceId, zone);
+        return alarmQueryService.getInstallationAlarms(deviceId, zone);
+    }
+
+    public AlarmSyncResponse getInstallationSyncAlarms(UUID deviceId, ZoneId zone) {
+        installationAlarmTimeZoneService.getDeviceInTimeZone(deviceId, zone);
+        return alarmQueryService.getInstallationSyncAlarms(deviceId, zone);
+    }
+
+    public AlarmAdSessionCreateResponse createInstallationOffAdSession(UUID deviceId, Long alarmId, AlarmOffAdSessionCreateRequest request) {
+        return alarmCommandService.createInstallationOffAdSession(deviceId, alarmId, request);
+    }
+
+    public AlarmDeactivationResponse deactivateInstallationByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request) {
+        return alarmCommandService.deactivateInstallationByAd(deviceId, alarmId, request);
+    }
+
+    public AlarmCheckinResponse checkinInstallationAlarm(UUID deviceId, Long alarmId, AlarmCheckinRequest request) {
+        return alarmCommandService.checkinInstallationAlarm(deviceId, alarmId, request);
+    }
+
+    public AlarmAdSessionCreateResponse createInstallationDeleteAdSession(UUID deviceId, Long alarmId) {
+        return alarmCommandService.createInstallationDeleteAdSession(deviceId, alarmId);
+    }
+
+    public void removeInstallationAlarmByAd(UUID deviceId, Long alarmId, AlarmAdActionRequest request) {
+        alarmCommandService.removeInstallationAlarmByAd(deviceId, alarmId, request);
+    }
+
+    public LocationPreparationResponse getInstallationLocationPreparation(UUID deviceId, Long alarmId, Long occurrenceId) {
+        return alarmLocationPreparationService.getInstallationLocationPreparation(deviceId, alarmId, occurrenceId);
+    }
 
     public CreateAlarmResponse createAlarm(AlarmRegisterRequest request, Long memberId, String deviceId) {
         return alarmCommandService.createAlarm(request, memberId, deviceId);

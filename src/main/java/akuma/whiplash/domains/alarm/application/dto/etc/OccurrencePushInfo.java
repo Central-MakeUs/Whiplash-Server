@@ -6,7 +6,12 @@ import lombok.Builder;
 public record OccurrencePushInfo(
     Long occurrenceId,
     Long memberId,
-    Long alarmId
+    Long alarmId,
+    java.util.UUID installationId
 ) {
+
+    public OccurrencePushInfo(Long occurrenceId, Long memberId, Long alarmId) {
+        this(occurrenceId, memberId, alarmId, null);
+    }
 
 }

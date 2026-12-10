@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +66,7 @@ public class FcmService {
                 .successOccurrenceIds(Set.of())
                 .invalidTokens(List.of())
                 .memberToTokens(Map.of())
+                .installationToTokens(Map.of())
                 .successCount(0)
                 .failedCount(0)
                 .build();
@@ -78,6 +80,7 @@ public class FcmService {
         Set<Long> successOccurrenceIds = new HashSet<>();
         List<String> invalidTokens = new ArrayList<>();
         Map<Long, List<String>> memberToTokens = new HashMap<>();
+        Map<UUID, List<String>> installationToTokens = new HashMap<>();
 
         int totalSuccessCount = 0
           , totalFailureCount = 0;
@@ -99,7 +102,7 @@ public class FcmService {
                     totalSuccessCount += response.getSuccessCount();
                     totalFailureCount += response.getFailureCount();
 
-                    handleSendResult(response.getResponses(), batch, successOccurrenceIds, invalidTokens, memberToTokens);
+                    handleSendResult(response.getResponses(), batch, successOccurrenceIds, invalidTokens, memberToTokens, installationToTokens);
                 } catch (FirebaseMessagingException e) {
                     log.error("FCM 전송 실패(사전 알림 멀티캐스트 전체)", e);
                 }
@@ -110,6 +113,7 @@ public class FcmService {
             .successOccurrenceIds(successOccurrenceIds)
             .invalidTokens(invalidTokens)
             .memberToTokens(memberToTokens)
+            .installationToTokens(installationToTokens)
             .successCount(totalSuccessCount)
             .failedCount(totalFailureCount)
             .build();
@@ -178,7 +182,11 @@ public class FcmService {
                 FirebaseMessagingException fme = (ex instanceof FirebaseMessagingException) ? (FirebaseMessagingException) ex : null;
                 logSendFailure("알람 울림", dto.token(), ex);
                 if (fme != null && isTokenInvalid(fme)) {
-                    redisService.removeInvalidToken(dto.memberId(), dto.token());
+                    if (dto.memberId() != null) {
+                        redisService.removeInvalidToken(dto.memberId(), dto.token());
+                    } else if (dto.installationId() != null) {
+                        redisService.removeInvalidInstallationFcmToken(dto.installationId().toString(), dto.token());
+                    }
                 }
             }
         }
@@ -192,12 +200,17 @@ public class FcmService {
         List<PushTargetDto> batch,
         Set<Long> successOccurrenceIds,
         List<String> invalidTokens,
-        Map<Long, List<String>> memberToTokens
+        Map<Long, List<String>> memberToTokens,
+        Map<UUID, List<String>> installationToTokens
     ) {
         for (int i = 0; i < responses.size(); i++) {
             SendResponse res = responses.get(i);
             PushTargetDto dto = batch.get(i);
-            memberToTokens.computeIfAbsent(dto.memberId(), k -> new ArrayList<>()).add(dto.token());
+            if (dto.memberId() != null) {
+                memberToTokens.computeIfAbsent(dto.memberId(), k -> new ArrayList<>()).add(dto.token());
+            } else if (dto.installationId() != null) {
+                installationToTokens.computeIfAbsent(dto.installationId(), k -> new ArrayList<>()).add(dto.token());
+            }
 
             if (res.isSuccessful()) {
                 successOccurrenceIds.add(dto.occurrenceId());

@@ -2,8 +2,10 @@ package akuma.whiplash.global.config.security.jwt;
 
 import static akuma.whiplash.global.config.security.jwt.constants.TokenType.ACCESS;
 import static akuma.whiplash.global.config.security.jwt.constants.TokenType.REFRESH;
+import static akuma.whiplash.global.config.security.jwt.constants.TokenType.INSTALLATION_ACCESS;
 
 import akuma.whiplash.domains.member.domain.contants.Role;
+import akuma.whiplash.global.util.date.TimeProvider;
 import akuma.whiplash.infrastructure.redis.RedisRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -14,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +29,8 @@ import org.springframework.stereotype.Component;
 public class JwtProvider {
 
     private final RedisRepository redisRepository;
+
+    private final TimeProvider timeProvider;
 
     @Value("${jwt.secret-key}")
     private String secret;
@@ -40,6 +45,16 @@ public class JwtProvider {
     private static final String TYPE = "type";
     private static final String DEVICE_ID = "deviceId";
 
+
+    public String createInstallationAccessToken(UUID deviceId) {
+        return Jwts.builder()
+            .claim(TYPE, INSTALLATION_ACCESS)
+            .setSubject(deviceId.toString())
+            .setId(UUID.randomUUID().toString())
+            .setExpiration(Date.from(timeProvider.instant().plusSeconds(accessExpiration)))
+            .signWith(getSecretKey(), SignatureAlgorithm.HS256)
+            .compact();
+    }
 
     public String generateAccessToken(Long memberId, Role role, String deviceId) {
         SecretKey key = getSecretKey();

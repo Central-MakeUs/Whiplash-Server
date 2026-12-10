@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import akuma.whiplash.common.config.IntegrationTest;
-import akuma.whiplash.common.fixture.MemberDeviceFixture;
 import akuma.whiplash.common.fixture.MemberFixture;
 import akuma.whiplash.domains.ad.domain.constant.AdPurpose;
 import akuma.whiplash.domains.ad.domain.constant.AdSessionStatus;
@@ -22,6 +21,7 @@ import akuma.whiplash.domains.alarm.application.dto.request.AlarmOffAdSessionCre
 import akuma.whiplash.domains.alarm.application.dto.request.AlarmRegisterRequest;
 import akuma.whiplash.domains.alarm.application.dto.request.PlaceRequest;
 import akuma.whiplash.domains.alarm.domain.constant.LocationSource;
+import akuma.whiplash.domains.alarm.domain.constant.AlarmStatus;
 import akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus;
 import akuma.whiplash.domains.alarm.domain.constant.SoundType;
 import akuma.whiplash.domains.alarm.domain.constant.Weekday;
@@ -31,6 +31,8 @@ import akuma.whiplash.domains.alarm.persistence.repository.AlarmDeactivationLogR
 import akuma.whiplash.domains.alarm.persistence.repository.AlarmDeleteLogRepository;
 import akuma.whiplash.domains.alarm.persistence.repository.AlarmOccurrenceRepository;
 import akuma.whiplash.domains.alarm.persistence.repository.AlarmRepository;
+import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
+import akuma.whiplash.domains.device.persistence.repository.DeviceRepository;
 import akuma.whiplash.domains.member.persistence.entity.MemberDeviceEntity;
 import akuma.whiplash.domains.member.persistence.entity.MemberEntity;
 import akuma.whiplash.domains.member.persistence.repository.MemberDeviceRepository;
@@ -47,7 +49,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,6 +80,7 @@ class AlarmControllerIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private MemberRepository memberRepository;
+    @Autowired private DeviceRepository deviceRepository;
     @Autowired private MemberDeviceRepository memberDeviceRepository;
     @Autowired private AlarmRepository alarmRepository;
     @Autowired private AlarmOccurrenceRepository alarmOccurrenceRepository;
@@ -82,6 +89,7 @@ class AlarmControllerIntegrationTest {
     @Autowired private AdSessionRepository adSessionRepository;
     @MockitoBean private TimeProvider timeProvider;
     @MockitoBean private GoogleClient googleClient;
+    private final List<UUID> testDeviceIds = new ArrayList<>();
 
     @BeforeEach
     void setUpTimeProvider() {
@@ -100,6 +108,8 @@ class AlarmControllerIntegrationTest {
         memberDeviceRepository.deleteAll();
         alarmRepository.deleteAll();
         memberRepository.deleteAll();
+        testDeviceIds.forEach(deviceId -> deviceRepository.findByDeviceId(deviceId).ifPresent(deviceRepository::delete));
+        testDeviceIds.clear();
     }
 
     @Nested
@@ -108,11 +118,55 @@ class AlarmControllerIntegrationTest {
 
         @Test
         @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("성공: 소셜 로그인 후 설치 등록을 마치면 회원 알람을 생성할 수 있다")
+        void success_memberAlarmAfterInstallationRegistration() throws Exception {
+            MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
+            UUID deviceId = UUID.randomUUID();
+            testDeviceIds.add(deviceId);
+            MemberDeviceEntity memberDevice = memberDeviceRepository.save(MemberDeviceEntity.builder()
+                .member(member)
+                .deviceId(deviceId.toString())
+                .platform("IOS")
+                .fcmToken("ios-fcm-token")
+                .isLoggedIn(true)
+                .appVersion("1.0.0")
+                .osVersion("17")
+                .timeZone("America/Los_Angeles")
+                .lastActiveAt(FIXED_NOW)
+                .build());
+            String installationSecret = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+
+            mockMvc.perform(post("/api/v1/installations/token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of(
+                        "deviceId", deviceId,
+                        "installationSecret", installationSecret))))
+                .andExpect(status().isOk());
+
+            AlarmRegisterRequest request = new AlarmRegisterRequest(
+                new PlaceRequest("서울특별시 중구 세종대로 110", 37.5665, 126.978, null, null),
+                "회원 알람", LocalTime.of(7, 0), List.of("MONDAY"), "KARINA_SCOLDING");
+
+            mockMvc.perform(post(BASE)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(member, memberDevice.getDeviceId()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+            assertThat(deviceRepository.findByDeviceId(deviceId)).isPresent();
+            AlarmEntity alarm = alarmRepository.findAllByDevice_DeviceIdAndStatusNot(deviceId, AlarmStatus.DELETED)
+                .stream().findFirst().orElseThrow();
+            assertThat(alarmRepository.findByIdWithMember(alarm.getId()).orElseThrow().getMember().getId())
+                .isEqualTo(member.getId());
+        }
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
         @DisplayName("성공: 검색 장소와 일반 핀을 등록한 뒤 목록에는 주소만 표시한다")
         void success_listShowsAddressOnly() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             String authorization = bearer(member, device.getDeviceId());
             AlarmRegisterRequest googlePlace = new AlarmRegisterRequest(
                 new PlaceRequest("서울특별시 중구 세종대로 110", 37.5665, 126.978, "ChIJ", null),
@@ -151,7 +205,7 @@ class AlarmControllerIntegrationTest {
         void success_userPin() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmRegisterRequest request = new AlarmRegisterRequest(
                 new PlaceRequest("서울특별시 중구 세종대로 110", 37.5665, 126.978, null, null),
                 "핀 출근", LocalTime.of(12, 0), List.of("MONDAY"), "KARINA_SCOLDING"
@@ -188,7 +242,7 @@ class AlarmControllerIntegrationTest {
         void success_googlePlaceWithoutDetails() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmRegisterRequest request = new AlarmRegisterRequest(
                 new PlaceRequest(null, 37.5665, 126.978, "ChIJ", null),
                 "POI 출근", LocalTime.of(12, 0), List.of("MONDAY"), "KARINA_SCOLDING"
@@ -227,7 +281,7 @@ class AlarmControllerIntegrationTest {
         void success_userPinWithoutAddress() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmRegisterRequest request = new AlarmRegisterRequest(
                 new PlaceRequest(null, 37.5665, 126.978, null, null),
                 "핀 출근", LocalTime.of(12, 0), List.of("MONDAY"), "KARINA_SCOLDING"
@@ -268,7 +322,7 @@ class AlarmControllerIntegrationTest {
         void success_userPinAddressProviderUnavailable() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             String authorization = bearer(member, device.getDeviceId());
             AlarmRegisterRequest request = new AlarmRegisterRequest(
                 new PlaceRequest(null, 37.5665, 126.978, null, null),
@@ -297,7 +351,7 @@ class AlarmControllerIntegrationTest {
         void success_googleAddressProviderUnavailableKeepsDestination() throws Exception {
             // given
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             String authorization = bearer(member, device.getDeviceId());
             AlarmRegisterRequest request = new AlarmRegisterRequest(
                 new PlaceRequest(null, 37.5665, 126.978, "ChIJ", null),
@@ -338,7 +392,7 @@ class AlarmControllerIntegrationTest {
         @DisplayName("알람 끄기 세션은 인증 기기와 알람 회차에 결합된다")
         void createsOffSession() throws Exception {
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmEntity alarm = saveAlarm(member);
             AlarmOccurrenceEntity occurrence = saveOccurrence(alarm, OccurrenceStatus.SCHEDULED);
 
@@ -359,7 +413,7 @@ class AlarmControllerIntegrationTest {
         @DisplayName("알람 삭제 세션은 진행 중인 회차가 있어도 발급된다")
         void createsDeleteSession() throws Exception {
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmEntity alarm = saveAlarm(member);
             saveOccurrence(alarm, OccurrenceStatus.RINGING);
 
@@ -381,7 +435,7 @@ class AlarmControllerIntegrationTest {
         @DisplayName("검증된 광고로 알람 회차를 끄고 세션을 소비한다")
         void deactivatesOccurrence() throws Exception {
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmEntity alarm = saveAlarm(member);
             AlarmOccurrenceEntity occurrence = saveOccurrence(alarm, OccurrenceStatus.SCHEDULED);
             AdSessionEntity session = saveVerifiedSession(member, alarm, occurrence, device.getDeviceId(), AdPurpose.STOP_ALARM, "off-session");
@@ -402,7 +456,7 @@ class AlarmControllerIntegrationTest {
         @DisplayName("검증되지 않은 세션으로는 알람을 삭제할 수 없다")
         void rejectsUnverifiedDeleteSession() throws Exception {
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmEntity alarm = saveAlarm(member);
             AdSessionEntity session = adSessionRepository.save(AdSessionEntity.builder()
                 .adSessionId("issued-session").member(member).alarm(alarm).deviceId(device.getDeviceId())
@@ -421,7 +475,7 @@ class AlarmControllerIntegrationTest {
         @DisplayName("검증된 광고로 울리는 알람도 삭제할 수 있다")
         void deletesAlarm() throws Exception {
             MemberEntity member = memberRepository.save(MemberFixture.MEMBER_9.toEntity());
-            MemberDeviceEntity device = memberDeviceRepository.save(MemberDeviceFixture.IOS.toEntity(member));
+            MemberDeviceEntity device = saveMemberDevice(member);
             AlarmEntity alarm = saveAlarm(member);
             saveOccurrence(alarm, OccurrenceStatus.RINGING);
             AdSessionEntity session = saveVerifiedSession(member, alarm, null, device.getDeviceId(), AdPurpose.DELETE_ALARM, "delete-session");
@@ -432,10 +486,19 @@ class AlarmControllerIntegrationTest {
                     .content(objectMapper.writeValueAsString(new AlarmAdActionRequest(session.getAdSessionId()))))
                 .andExpect(status().isOk());
 
-            assertThat(alarmRepository.findById(alarm.getId())).isEmpty();
-            assertThat(alarmOccurrenceRepository.findAllByAlarmId(alarm.getId())).isEmpty();
-            assertThat(adSessionRepository.findById(session.getId())).isEmpty();
-            assertThat(alarmDeleteLogRepository.findAll()).isEmpty();
+            assertThat(alarmRepository.findById(alarm.getId()))
+                .get()
+                .extracting(AlarmEntity::getStatus)
+                .isEqualTo(AlarmStatus.DELETED);
+            assertThat(alarmOccurrenceRepository.findAllByAlarmId(alarm.getId()))
+                .singleElement()
+                .extracting(AlarmOccurrenceEntity::getStatus)
+                .isEqualTo(OccurrenceStatus.RINGING);
+            assertThat(adSessionRepository.findById(session.getId()))
+                .get()
+                .extracting(AdSessionEntity::getStatus)
+                .isEqualTo(AdSessionStatus.CONSUMED);
+            assertThat(alarmDeleteLogRepository.findAll()).hasSize(1);
         }
     }
 
@@ -444,6 +507,23 @@ class AlarmControllerIntegrationTest {
             .repeatDays(List.of(Weekday.from(FIXED_NOW.getDayOfWeek()))).soundType(SoundType.KARINA_SCOLDING)
             .latitude(37.5665).longitude(126.9780).address("서울특별시 중구 퇴계로 123")
             .locationSource(LocationSource.USER_PIN).member(member).build());
+    }
+
+    private MemberDeviceEntity saveMemberDevice(MemberEntity member) {
+        UUID deviceId = UUID.randomUUID();
+        testDeviceIds.add(deviceId);
+        deviceRepository.save(DeviceEntity.builder().deviceId(deviceId).timeZone("Asia/Seoul").build());
+        return memberDeviceRepository.save(MemberDeviceEntity.builder()
+            .member(member)
+            .deviceId(deviceId.toString())
+            .platform("IOS")
+            .fcmToken("ios-fcm-token")
+            .isLoggedIn(true)
+            .appVersion("1.0.0")
+            .osVersion("17")
+            .timeZone("Asia/Seoul")
+            .lastActiveAt(FIXED_NOW)
+            .build());
     }
 
     private AlarmOccurrenceEntity saveOccurrence(AlarmEntity alarm, OccurrenceStatus status) {

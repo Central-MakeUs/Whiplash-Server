@@ -2,6 +2,7 @@ package akuma.whiplash.domains.auth.domain.service;
 
 import static akuma.whiplash.domains.auth.exception.AuthErrorCode.UNSUPPORTED_SOCIAL_TYPE;
 
+import akuma.whiplash.domains.alarm.domain.service.InstallationAlarmTimeZoneService;
 import akuma.whiplash.domains.auth.application.dto.etc.MemberContext;
 import akuma.whiplash.domains.auth.application.dto.etc.SocialMemberInfo;
 import akuma.whiplash.domains.auth.application.dto.request.SocialLoginRequest;
@@ -18,8 +19,10 @@ import akuma.whiplash.global.config.security.jwt.JwtUtils;
 import akuma.whiplash.global.exception.ApplicationException;
 import akuma.whiplash.global.util.date.TimeProvider;
 import akuma.whiplash.infrastructure.redis.RedisService;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +37,7 @@ public class AuthCommandServiceImpl implements AuthCommandService {
     private final Map<String, SocialVerifier> verifierMap;
     private final MemberRepository memberRepository;
     private final MemberDeviceRepository memberDeviceRepository;
+    private final InstallationAlarmTimeZoneService installationAlarmTimeZoneService;
     private final JwtProvider jwtProvider;
     private final JwtUtils jwtUtils;
     private final RedisService redisService;
@@ -63,10 +67,21 @@ public class AuthCommandServiceImpl implements AuthCommandService {
             isNewMember = true;
         }
 
+        member = memberRepository.findByIdForUpdate(member.getId()).orElse(member);
+        Long authenticatedMemberId = member.getId();
+
+        memberDeviceRepository.findAllByMember_IdAndIsLoggedInTrueAndDeviceIdNot(authenticatedMemberId, request.deviceId())
+            .forEach(device -> {
+                jwtUtils.expireRefreshToken(authenticatedMemberId, device.getDeviceId());
+                redisService.removeFcmTokenForDevice(authenticatedMemberId, device.getDeviceId());
+                device.logout();
+            });
+
         String accessToken = jwtProvider.generateAccessToken(member.getId(), member.getRole(), request.deviceId());
         String refreshToken = jwtProvider.generateRefreshToken(member.getId(), request.deviceId(), member.getRole());
 
         upsertMemberDevice(member, request);
+        syncInstallationTimeZone(request.deviceId(), request.timeZone());
         redisService.upsertFcmToken(member.getId(), request.deviceId(), request.fcmToken());
 
         return LoginResponse.builder()
@@ -111,5 +126,15 @@ public class AuthCommandServiceImpl implements AuthCommandService {
                 ),
                 () -> memberDeviceRepository.save(AuthMapper.mapToMemberDeviceEntity(member, request))
             );
+    }
+
+    private void syncInstallationTimeZone(String deviceId, String timeZone) {
+        UUID installationId;
+        try {
+            installationId = UUID.fromString(deviceId);
+        } catch (IllegalArgumentException ignored) {
+            return;
+        }
+        installationAlarmTimeZoneService.updateTimeZoneIfRegistered(installationId, ZoneId.of(timeZone));
     }
 }

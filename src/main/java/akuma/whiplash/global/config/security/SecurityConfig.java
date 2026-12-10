@@ -3,6 +3,7 @@ package akuma.whiplash.global.config.security;
 import static akuma.whiplash.domains.member.domain.contants.Role.ADMIN;
 import static akuma.whiplash.domains.member.domain.contants.Role.USER;
 
+import akuma.whiplash.global.config.security.jwt.InstallationPrincipal;
 import akuma.whiplash.global.config.security.jwt.JwtAuthenticationFilter;
 import akuma.whiplash.global.config.security.jwt.JwtUtils;
 import java.util.Arrays;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -44,12 +46,19 @@ public class SecurityConfig {
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(null)).permitAll()
+                .requestMatchers(request -> requestMatcherHolder.isPermitAll(request.getRequestURI(), request.getMethod()))
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/installations/me", "/api/v1/installations/alarms", "/api/v1/installations/alarms/sync")
+                .hasAuthority(InstallationPrincipal.AUTHORITY)
+                .requestMatchers(HttpMethod.PUT, "/api/v1/installations/fcm-token")
+                .hasAuthority(InstallationPrincipal.AUTHORITY)
+                .requestMatchers(HttpMethod.POST, "/api/v1/installations/alarms", "/api/v1/installations/alarms/**")
+                .hasAuthority(InstallationPrincipal.AUTHORITY)
                 .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(USER))
                 .hasAnyAuthority(USER.name(), ADMIN.name())
                 .requestMatchers(requestMatcherHolder.getPatternsByMinPermission(ADMIN))
                 .hasAnyAuthority(ADMIN.name())
-                .anyRequest().authenticated()
+                .anyRequest().hasAnyAuthority(USER.name(), ADMIN.name())
             )
             .addFilterBefore(new JwtAuthenticationFilter(jwtUtils, requestMatcherHolder, env),
                 UsernamePasswordAuthenticationFilter.class);
@@ -79,6 +88,7 @@ public class SecurityConfig {
             "POST",
             "DELETE",
             "PATCH",
+            "PUT",
             "OPTIONS"
         ));
 

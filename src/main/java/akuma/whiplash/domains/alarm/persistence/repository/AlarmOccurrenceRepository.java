@@ -19,6 +19,18 @@ import org.springframework.data.repository.query.Param;
 
 public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrenceEntity, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT ao FROM AlarmOccurrenceEntity ao JOIN FETCH ao.alarm a
+        WHERE a.device.id = :deviceId AND a.status <> akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.DELETED
+          AND ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.SCHEDULED
+          AND ao.scheduledAt >= :now
+        """)
+    List<AlarmOccurrenceEntity> findUpcomingForTimeZoneChange(@Param("deviceId") Long deviceId,
+                                                              @Param("now") LocalDateTime now);
+
+    Optional<AlarmOccurrenceEntity> findFirstByAlarm_IdOrderByIdAsc(Long alarmId);
+
     @Query("""
     SELECT CASE WHEN COUNT(ao) > 0 THEN true ELSE false END
     FROM AlarmOccurrenceEntity ao
@@ -75,6 +87,7 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
         @Param("alarmId") Long alarmId
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AlarmOccurrenceEntity> findTopByAlarmIdAndStatusInOrderByOccurrenceDateDescOccurrenceTimeDesc(
         Long alarmId, List<OccurrenceStatus> statuses
     );
@@ -93,6 +106,16 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     """)
     void deleteByAlarmId(@Param("alarmId") Long alarmId);
 
+    @Modifying
+    @Query("""
+        UPDATE AlarmOccurrenceEntity ao
+        SET ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.CANCELED
+        WHERE ao.alarm.id = :alarmId
+          AND ao.status = akuma.whiplash.domains.alarm.domain.constant.OccurrenceStatus.SCHEDULED
+          AND ao.scheduledAt > :now
+    """)
+    int cancelFutureScheduledByAlarmId(@Param("alarmId") Long alarmId, @Param("now") LocalDateTime now);
+
     @Query("""
     SELECT ao.alarm.id
     FROM AlarmOccurrenceEntity ao
@@ -108,10 +131,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     void deleteByMemberId(@Param("memberId") Long memberId);
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime BETWEEN :start AND :end
       AND o.status = :status
@@ -125,10 +149,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime >= :start
       AND o.status = :status
@@ -141,10 +166,11 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.occurrenceDate = :date
       AND o.occurrenceTime <= :end
       AND o.status = :status
@@ -157,13 +183,15 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     );
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.OccurrencePushInfo(o.id, m.id, a.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.scheduledAt BETWEEN :startInclusive AND :endInclusive
       AND o.status = :status
       AND o.reminderSent = false
+      AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
     """)
     List<OccurrencePushInfo> findPreNotificationTargetsByScheduledAtBetween(
         @Param("startInclusive") LocalDateTime startInclusive,
@@ -180,14 +208,51 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     void markReminderSentIn(@Param("ids") Set<Long> ids);
 
     @Query("""
-    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.RingingPushInfo(o.id, a.id, m.id)
+    SELECT new akuma.whiplash.domains.alarm.application.dto.etc.RingingPushInfo(o.id, a.id, m.id, d.deviceId)
     FROM AlarmOccurrenceEntity o
     JOIN o.alarm a
-    JOIN a.member m
+    LEFT JOIN a.member m
+    LEFT JOIN a.device d
     WHERE o.alarmRinging = true
       AND o.status = :status
+      AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
     """)
     List<RingingPushInfo> findRingingNotificationTargets(@Param("status") OccurrenceStatus status);
+
+    @Query("""
+        SELECT ao
+        FROM AlarmOccurrenceEntity ao
+        JOIN ao.alarm a
+        WHERE ao.status = :ringingStatus
+          AND ao.alarmRinging = true
+          AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
+          AND EXISTS (
+              SELECT nextOccurrence.id
+              FROM AlarmOccurrenceEntity nextOccurrence
+              WHERE nextOccurrence.alarm.id = ao.alarm.id
+                AND nextOccurrence.scheduledAt > ao.scheduledAt
+                AND nextOccurrence.scheduledAt <= :now
+          )
+        """)
+    List<AlarmOccurrenceEntity> findRingingOccurrencesWithStartedNextRound(
+        @Param("ringingStatus") OccurrenceStatus ringingStatus,
+        @Param("now") LocalDateTime now
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT ao
+        FROM AlarmOccurrenceEntity ao
+        JOIN FETCH ao.alarm a
+        WHERE ao.status = :scheduledStatus
+          AND ao.scheduledAt <= :now
+          AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
+        ORDER BY ao.scheduledAt ASC
+        """)
+    List<AlarmOccurrenceEntity> findDueScheduledOccurrencesForUpdate(
+        @Param("scheduledStatus") OccurrenceStatus scheduledStatus,
+        @Param("now") LocalDateTime now
+    );
 
     @Query("""
     SELECT ao FROM AlarmOccurrenceEntity ao

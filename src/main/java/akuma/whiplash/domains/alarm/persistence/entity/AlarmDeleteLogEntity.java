@@ -38,8 +38,11 @@ public class AlarmDeleteLogEntity extends BaseTimeEntity {
     private AlarmEntity alarm;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "member_id", nullable = false)
+    @JoinColumn(name = "member_id")
     private MemberEntity member;
+
+    @Column(name = "request_device_id", length = 100)
+    private String requestDeviceId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "delete_type", length = 20, nullable = false)

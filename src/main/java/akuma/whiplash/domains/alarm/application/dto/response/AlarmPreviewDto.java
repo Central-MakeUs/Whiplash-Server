@@ -1,8 +1,10 @@
 package akuma.whiplash.domains.alarm.application.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import lombok.Builder;
 
 @Builder
@@ -11,6 +13,9 @@ public record AlarmPreviewDto(
 
     @Schema(description = "알람 ID", example = "10")
     Long alarmId,
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    UUID clientAlarmId,
 
     @Schema(description = "알람 목적", example = "출근")
     String alarmPurpose,

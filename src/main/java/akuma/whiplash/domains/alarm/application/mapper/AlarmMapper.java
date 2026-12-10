@@ -24,6 +24,7 @@ import akuma.whiplash.domains.alarm.persistence.entity.AlarmDeactivationLogEntit
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmOccurrenceEntity;
 import akuma.whiplash.domains.ad.persistence.entity.AdSessionEntity;
 import akuma.whiplash.domains.alarm.persistence.entity.AlarmRingingLogEntity;
+import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
 import akuma.whiplash.domains.member.persistence.entity.MemberEntity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,6 +34,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 public class AlarmMapper {
 
@@ -45,9 +47,29 @@ public class AlarmMapper {
         MemberEntity memberEntity,
         LocalDateTime locationCachedAt
     ) {
+        return mapToAlarmEntity(request, memberEntity, null, locationCachedAt);
+    }
+
+    public static AlarmEntity mapToAlarmEntity(
+        AlarmRegisterRequest request,
+        MemberEntity memberEntity,
+        DeviceEntity device,
+        LocalDateTime locationCachedAt
+    ) {
+        return alarmBuilder(request, locationCachedAt).member(memberEntity).device(device).build();
+    }
+
+    public static AlarmEntity mapToInstallationAlarmEntity(
+        AlarmRegisterRequest request, DeviceEntity device, UUID clientAlarmId, LocalDateTime locationCachedAt
+    ) {
+        return alarmBuilder(request, locationCachedAt).device(device).clientAlarmId(clientAlarmId).build();
+    }
+
+    private static AlarmEntity.AlarmEntityBuilder<?, ?> alarmBuilder(
+        AlarmRegisterRequest request, LocalDateTime locationCachedAt
+    ) {
         boolean googlePlace = request.place().googlePlaceId() != null;
         return AlarmEntity.builder()
-            .member(memberEntity)
             .alarmPurpose(request.alarmPurpose())
             .time(request.alarmTime())
             .repeatDays(mapToWeekdays(request.repeatDays()))
@@ -58,8 +80,7 @@ public class AlarmMapper {
             .locationSource(googlePlace ? LocationSource.GOOGLE_PLACE : LocationSource.USER_PIN)
             .googlePlaceId(googlePlace ? request.place().googlePlaceId() : null)
             .locationCachedAt(googlePlace || request.place().address() != null ? locationCachedAt : null)
-            .status(AlarmStatus.ACTIVE)
-            .build();
+            .status(AlarmStatus.ACTIVE);
     }
 
     public static AlarmOccurrenceEntity mapToFirstAlarmOccurrenceEntity(AlarmEntity alarm, LocalDate nextDate, LocalTime alarmTime) {
@@ -220,6 +241,7 @@ public class AlarmMapper {
     public static AlarmDeleteLogEntity mapToAdDeleteLogEntity(
         AlarmEntity alarm,
         MemberEntity member,
+        String deviceId,
         String adSessionId,
         LocalDateTime requestedAt,
         LocalDateTime deletedAt
@@ -227,6 +249,7 @@ public class AlarmMapper {
         return AlarmDeleteLogEntity.builder()
             .alarm(alarm)
             .member(member)
+            .requestDeviceId(deviceId)
             .deleteType(DeleteType.AD)
             .reason("")
             .adProofToken(adSessionId)
@@ -258,8 +281,12 @@ public class AlarmMapper {
 
         String status = mapToStatusLabel(alarm.getStatus());
 
-        LocalDate resolvedNext     = isCurrentOccurrenceProcessed ? secondDate : firstDate;
-        LocalDate resolvedNextNext = isCurrentOccurrenceProcessed ? thirdDate : secondDate;
+        boolean unscheduledPastDate = alarm.getClientAlarmId() != null
+            && !occurrenceIdsByDate.containsKey(firstDate)
+            && !LocalDateTime.of(firstDate, alarm.getTime()).isAfter(now);
+        boolean skipFirstDate = isCurrentOccurrenceProcessed || unscheduledPastDate;
+        LocalDate resolvedNext = skipFirstDate ? secondDate : firstDate;
+        LocalDate resolvedNextNext = skipFirstDate ? thirdDate : secondDate;
 
         boolean arrivalCheckEnabled = false;
         if (alarm.getStatus() != AlarmStatus.INACTIVE) {
@@ -269,6 +296,7 @@ public class AlarmMapper {
 
         return AlarmPreviewDto.builder()
             .alarmId(alarm.getId())
+            .clientAlarmId(alarm.getClientAlarmId())
             .alarmPurpose(alarm.getAlarmPurpose())
             .alarmTime(alarm.getTime().format(DateTimeFormatter.ofPattern("HH:mm")))
             .repeatDays(alarm.getRepeatDays().stream().map(Weekday::getDescription).toList())
@@ -307,6 +335,7 @@ public class AlarmMapper {
     ) {
         return AlarmSyncItemDto.builder()
             .alarmId(alarm.getId())
+            .clientAlarmId(alarm.getClientAlarmId())
             .status(mapToStatusLabel(alarm.getStatus()))
             .nextOccurrence(nextOccurrence == null ? null : AlarmSyncItemDto.NextOccurrenceInfo.builder()
                 .occurrenceId(nextOccurrence.getId())

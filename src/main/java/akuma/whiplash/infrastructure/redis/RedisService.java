@@ -36,11 +36,51 @@ public class RedisService {
         return 1
         """, Long.class);
 
+    private static final RedisScript<Long> UPSERT_INSTALLATION_TOKEN_SCRIPT = RedisScript.of("""
+        redis.call('SET', KEYS[1], ARGV[1])
+        return 1
+        """, Long.class);
+
+    private static final RedisScript<Long> REMOVE_INVALID_INSTALLATION_TOKEN_SCRIPT = RedisScript.of("""
+        local currentToken = redis.call('GET', KEYS[1])
+        if currentToken == ARGV[1] then
+            redis.call('DEL', KEYS[1])
+            return 1
+        end
+        return 0
+        """, Long.class);
+
     private final RedisTemplate<String, String> redisTemplate;
 
     public Set<String> getFcmTokens(Long memberId) {
         String key = "fcm:member:" + memberId;
         return Optional.ofNullable(redisTemplate.opsForSet().members(key)).orElse(Set.of());
+    }
+
+    public Optional<String> getInstallationFcmToken(String installationId) {
+        return Optional.ofNullable(redisTemplate.opsForValue().get(keyInstallationToToken(installationId)));
+    }
+
+    public void upsertInstallationFcmToken(String installationId, String newToken) {
+        if (installationId == null || installationId.isBlank()) {
+            throw new IllegalArgumentException("installationId must not be null or blank");
+        }
+        if (newToken == null || newToken.isBlank()) {
+            throw new IllegalArgumentException("newToken must not be null or blank");
+        }
+        redisTemplate.execute(
+            UPSERT_INSTALLATION_TOKEN_SCRIPT,
+            List.of(keyInstallationToToken(installationId)),
+            newToken
+        );
+    }
+
+    public void removeInvalidInstallationFcmToken(String installationId, String token) {
+        redisTemplate.execute(
+            REMOVE_INVALID_INSTALLATION_TOKEN_SCRIPT,
+            List.of(keyInstallationToToken(installationId)),
+            token
+        );
     }
 
     public void removeInvalidToken(Long memberId, String token) {
@@ -103,6 +143,10 @@ public class RedisService {
 
     private String keyDeviceToToken(String deviceId) {
         return "fcm:device:" + deviceId + ":token";
+    }
+
+    private String keyInstallationToToken(String installationId) {
+        return "fcm:installation:" + installationId + ":token";
     }
 
     private String keyTokenToDevice(String token) {
