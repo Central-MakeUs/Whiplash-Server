@@ -87,6 +87,7 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
         @Param("alarmId") Long alarmId
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AlarmOccurrenceEntity> findTopByAlarmIdAndStatusInOrderByOccurrenceDateDescOccurrenceTimeDesc(
         Long alarmId, List<OccurrenceStatus> statuses
     );
@@ -221,8 +222,10 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
     @Query("""
         SELECT ao
         FROM AlarmOccurrenceEntity ao
+        JOIN ao.alarm a
         WHERE ao.status = :ringingStatus
           AND ao.alarmRinging = true
+          AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
           AND EXISTS (
               SELECT nextOccurrence.id
               FROM AlarmOccurrenceEntity nextOccurrence
@@ -233,6 +236,21 @@ public interface AlarmOccurrenceRepository extends JpaRepository<AlarmOccurrence
         """)
     List<AlarmOccurrenceEntity> findRingingOccurrencesWithStartedNextRound(
         @Param("ringingStatus") OccurrenceStatus ringingStatus,
+        @Param("now") LocalDateTime now
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT ao
+        FROM AlarmOccurrenceEntity ao
+        JOIN FETCH ao.alarm a
+        WHERE ao.status = :scheduledStatus
+          AND ao.scheduledAt <= :now
+          AND a.status = akuma.whiplash.domains.alarm.domain.constant.AlarmStatus.ACTIVE
+        ORDER BY ao.scheduledAt ASC
+        """)
+    List<AlarmOccurrenceEntity> findDueScheduledOccurrencesForUpdate(
+        @Param("scheduledStatus") OccurrenceStatus scheduledStatus,
         @Param("now") LocalDateTime now
     );
 

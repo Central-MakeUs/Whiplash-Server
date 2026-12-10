@@ -87,7 +87,7 @@ public class AlarmRingingNotificationScheduler {
 
     private void executeRingingNotification() {
 
-        alarmQueryService.closeMissedOccurrencesBeforeNextRound();
+        alarmQueryService.prepareRingingNotificationTargets();
 
         // ── 구간 1: MySQL 원장 기준 울림 대상 조회 ─────────────────────────────
         List<RingingPushInfo> infos = targetQueryTimer.record(

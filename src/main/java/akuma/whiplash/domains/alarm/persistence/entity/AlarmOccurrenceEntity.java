@@ -104,9 +104,13 @@ public class AlarmOccurrenceEntity extends BaseTimeEntity {
     }
 
     public int ring() {
+        startRinging();
+        return ++this.ringingCount;
+    }
+
+    public void startRinging() {
         this.status = OccurrenceStatus.RINGING;
         this.alarmRinging = true;
-        return ++this.ringingCount;
     }
 
     public void reschedule(LocalDateTime scheduledAt) {

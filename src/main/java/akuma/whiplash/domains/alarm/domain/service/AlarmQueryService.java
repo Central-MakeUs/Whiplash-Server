@@ -16,5 +16,5 @@ public interface AlarmQueryService {
     AlarmSyncResponse getInstallationSyncAlarms(UUID deviceId, ZoneId zone);
     List<OccurrencePushInfo> getPreNotificationTargets(LocalDateTime startInclusive, LocalDateTime endInclusive);
     List<RingingPushInfo> getRingingNotificationTargets();
-    void closeMissedOccurrencesBeforeNextRound();
+    void prepareRingingNotificationTargets();
 }
