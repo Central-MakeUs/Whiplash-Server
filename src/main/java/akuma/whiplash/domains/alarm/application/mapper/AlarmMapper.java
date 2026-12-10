@@ -47,7 +47,16 @@ public class AlarmMapper {
         MemberEntity memberEntity,
         LocalDateTime locationCachedAt
     ) {
-        return alarmBuilder(request, locationCachedAt).member(memberEntity).build();
+        return mapToAlarmEntity(request, memberEntity, null, locationCachedAt);
+    }
+
+    public static AlarmEntity mapToAlarmEntity(
+        AlarmRegisterRequest request,
+        MemberEntity memberEntity,
+        DeviceEntity device,
+        LocalDateTime locationCachedAt
+    ) {
+        return alarmBuilder(request, locationCachedAt).member(memberEntity).device(device).build();
     }
 
     public static AlarmEntity mapToInstallationAlarmEntity(

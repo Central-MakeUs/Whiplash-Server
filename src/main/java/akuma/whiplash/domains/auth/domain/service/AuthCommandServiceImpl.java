@@ -63,6 +63,16 @@ public class AuthCommandServiceImpl implements AuthCommandService {
             isNewMember = true;
         }
 
+        member = memberRepository.findByIdForUpdate(member.getId()).orElse(member);
+        Long authenticatedMemberId = member.getId();
+
+        memberDeviceRepository.findAllByMember_IdAndIsLoggedInTrueAndDeviceIdNot(authenticatedMemberId, request.deviceId())
+            .forEach(device -> {
+                jwtUtils.expireRefreshToken(authenticatedMemberId, device.getDeviceId());
+                redisService.removeFcmTokenForDevice(authenticatedMemberId, device.getDeviceId());
+                device.logout();
+            });
+
         String accessToken = jwtProvider.generateAccessToken(member.getId(), member.getRole(), request.deviceId());
         String refreshToken = jwtProvider.generateRefreshToken(member.getId(), request.deviceId(), member.getRole());
 

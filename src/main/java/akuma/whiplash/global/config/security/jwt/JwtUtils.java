@@ -93,6 +93,9 @@ public class JwtUtils {
 
         Long memberId = getMemberIdFromToken(claims);
         String deviceId = getDeviceIdFromToken(claims);
+        if (!memberQueryService.isDeviceLoggedIn(memberId, deviceId)) {
+            throw ApplicationException.from(INVALID_TOKEN);
+        }
         MemberEntity member = memberQueryService.findById(memberId);
         MemberContext memberContext = AuthMapper.mapToMemberContext(member, deviceId);
 
