@@ -3,19 +3,16 @@ package akuma.whiplash.domains.device.persistence.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import akuma.whiplash.common.config.PersistenceTest;
+import akuma.whiplash.common.config.IntegrationTest;
 import akuma.whiplash.domains.auth.exception.AuthErrorCode;
 import akuma.whiplash.domains.device.domain.service.InstallationCommandService;
-import akuma.whiplash.domains.device.domain.service.InstallationCommandServiceImpl;
 import akuma.whiplash.global.exception.ApplicationException;
-import akuma.whiplash.global.util.date.TimeProvider;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import akuma.whiplash.domains.device.persistence.entity.DeviceEntity;
@@ -27,8 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-@PersistenceTest
-@Import({InstallationCommandServiceImpl.class, TimeProvider.class})
+@IntegrationTest
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class DeviceRepositoryTest {
 
     @Autowired private DeviceRepository devices;
