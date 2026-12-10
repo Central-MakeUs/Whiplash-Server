@@ -168,22 +168,30 @@ class AlarmCommandServiceTest {
         }
 
         @Test
-        @DisplayName("검증된 광고 세션으로 알람과 모든 연결 데이터를 물리 삭제한다")
-        void physicallyDeletesAlarmAndRelatedDataByAd() {
+        @DisplayName("검증된 광고 세션으로 알람을 soft delete하고 이력을 보존한다")
+        void softDeletesAlarmAndPreservesHistoryByAd() {
             MemberEntity member = MemberFixture.MEMBER_9.toMockEntity();
             AlarmEntity alarm = AlarmFixture.ALARM_09.toMockEntity(member);
+            AdSessionEntity session = AdSessionEntity.builder()
+                .adSessionId("session")
+                .member(member)
+                .alarm(alarm)
+                .deviceId("device")
+                .purpose(AdPurpose.DELETE_ALARM)
+                .status(AdSessionStatus.VERIFIED)
+                .expiresAt(NOW.plusMinutes(10))
+                .build();
             given(alarmRepository.findByIdWithMemberForUpdate(alarm.getId())).willReturn(Optional.of(alarm));
+            given(adSessionService.getVerifiedSessionForConsume(
+                "session", member.getId(), alarm.getId(), "device", AdPurpose.DELETE_ALARM, null
+            )).willReturn(session);
 
             alarmCommandService.removeAlarmByAd(member.getId(), "device", alarm.getId(), new AlarmAdActionRequest("session"));
 
-            verify(adSessionRepository).deleteByAlarmId(alarm.getId());
-            verify(alarmRingingLogRepository).deleteByAlarmId(alarm.getId());
-            verify(alarmDeactivationLogRepository).deleteByAlarmId(alarm.getId());
-            verify(alarmOffLogRepository).deleteAllByAlarmId(alarm.getId());
-            verify(alarmDeleteLogRepository).deleteByAlarmId(alarm.getId());
-            verify(paymentRepository).deleteByAlarmId(alarm.getId());
-            verify(alarmOccurrenceRepository).deleteByAlarmId(alarm.getId());
-            verify(alarmRepository).deleteByAlarmId(alarm.getId());
+            assertThat(alarm.getStatus()).isEqualTo(AlarmStatus.DELETED);
+            assertThat(session.getStatus()).isEqualTo(AdSessionStatus.CONSUMED);
+            verify(alarmOccurrenceRepository).cancelFutureScheduledByAlarmId(alarm.getId(), NOW);
+            verify(alarmDeleteLogRepository).save(any());
         }
     }
 }

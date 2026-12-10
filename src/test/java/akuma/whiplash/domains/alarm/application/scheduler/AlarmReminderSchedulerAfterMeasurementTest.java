@@ -175,6 +175,7 @@ class AlarmReminderSchedulerAfterMeasurementTest {
                 .successOccurrenceIds(successOccurrenceIds)
                 .invalidTokens(List.of())
                 .memberToTokens(Map.of())
+                .installationToTokens(Map.of())
                 .successCount(targets.size())
                 .failedCount(0)
                 .build();
