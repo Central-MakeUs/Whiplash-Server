@@ -136,7 +136,7 @@ class AlarmControllerIntegrationTest {
                 .build());
             String installationSecret = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
 
-            mockMvc.perform(post("/api/v1/installations/token")
+            mockMvc.perform(post("/api/v1/auth/guest-login")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(Map.of(
                         "deviceId", deviceId,

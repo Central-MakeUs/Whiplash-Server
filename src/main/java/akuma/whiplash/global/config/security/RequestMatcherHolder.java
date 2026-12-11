@@ -30,7 +30,7 @@ public class RequestMatcherHolder {
 
 
         // auth
-        new RequestInfo(POST, "/api/v1/installations/token", null),
+        new RequestInfo(POST, "/api/v1/auth/guest-login", null),
         new RequestInfo(POST, "/api/v1/auth/social-login", null),
         new RequestInfo(POST, "/api/v1/auth/**", USER),
 

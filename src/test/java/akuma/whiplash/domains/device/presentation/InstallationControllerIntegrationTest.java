@@ -226,7 +226,7 @@ class InstallationControllerIntegrationTest {
     }
 
     private ResultActions requestToken(Map<String, ?> body) throws Exception {
-        return mockMvc.perform(post(BASE + "/token").contentType(MediaType.APPLICATION_JSON)
+        return mockMvc.perform(post("/api/v1/auth/guest-login").contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsBytes(body)));
     }
 

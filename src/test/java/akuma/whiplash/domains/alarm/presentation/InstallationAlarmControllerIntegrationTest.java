@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class InstallationAlarmControllerIntegrationTest {
 
-    private static final String BASE = "/api/v1/installations/alarms";
+    private static final String BASE = "/api/v1/alarms";
     private static final String SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
     @Autowired private MockMvc mockMvc;
@@ -202,29 +202,31 @@ class InstallationAlarmControllerIntegrationTest {
         }
 
         @Test
-        @DisplayName("실패: 같은 UUID가 포함된 소셜 회원 토큰으로 설치 API를 호출할 수 없다")
-        void fail_memberToken() throws Exception {
+        @DisplayName("성공: 게스트와 회원 토큰 모두 기존 알람 API를 사용한다")
+        void success_memberAndGuestTokensUseSharedEndpoints() throws Exception {
             // given
             String installationToken = issue(deviceId);
             var member = members.save(MemberFixture.MEMBER_19.toEntity());
             String memberToken = "Bearer " + jwtProvider.generateAccessToken(member.getId(), member.getRole(), deviceId.toString());
             try {
                 // when
-                var create = mockMvc.perform(createRequest(memberToken)
-                    .header("X-Time-Zone", ZONE).header("Idempotency-Key", UUID.randomUUID()));
+                mockMvc.perform(createRequest(memberToken)
+                        .header("X-Time-Zone", ZONE).header("Idempotency-Key", UUID.randomUUID()))
+                    .andExpect(status().isOk());
 
                 // then
-                create.andExpect(status().isForbidden());
-                for (String path : List.of(BASE, BASE + "/sync")) {
-                    mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, memberToken).header("X-Time-Zone", ZONE))
-                        .andExpect(status().isForbidden());
-                }
+                mockMvc.perform(get(BASE).header(HttpHeaders.AUTHORIZATION, memberToken))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.result.alarms.length()").value(1));
+                mockMvc.perform(get(BASE + "/sync").header(HttpHeaders.AUTHORIZATION, memberToken))
+                    .andExpect(status().isOk());
                 mockMvc.perform(post(BASE + "/999/off/checkin").header(HttpHeaders.AUTHORIZATION, memberToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occurrenceId\":1,\"deviceId\":\"other\",\"latitude\":37.0,\"longitude\":127.0}"))
-                    .andExpect(status().isForbidden());
-                read(installationToken, BASE).andExpect(jsonPath("$.result.alarms").isEmpty());
+                    .andExpect(status().isNotFound());
+                read(installationToken, BASE).andExpect(jsonPath("$.result.alarms.length()").value(1));
             } finally {
+                jdbc.update("DELETE ao FROM alarm_occurrence ao JOIN alarm a ON ao.alarm_id = a.id WHERE a.member_id = ?", member.getId());
+                jdbc.update("DELETE FROM alarm WHERE member_id = ?", member.getId());
                 members.delete(member);
             }
         }
@@ -247,7 +249,7 @@ class InstallationAlarmControllerIntegrationTest {
     }
 
     private String issue(UUID installation) throws Exception {
-        var response = mockMvc.perform(post("/api/v1/installations/token").contentType(MediaType.APPLICATION_JSON)
+        var response = mockMvc.perform(post("/api/v1/auth/guest-login").contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(Map.of("deviceId", installation, "installationSecret", SECRET))))
             .andExpect(status().isOk()).andReturn().getResponse();
         return objectMapper.readTree(response.getContentAsByteArray()).path("result").path("accessToken").asText();
