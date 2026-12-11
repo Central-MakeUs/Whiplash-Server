@@ -75,7 +75,7 @@ public class HttpLoggingFilter extends OncePerRequestFilter {
             String requestUri = httpServletRequest.getRequestURI();
             Map<String, String> pathVariableMap = LogUtils.pathVariables(httpServletRequest);
             // An issuance request can contain the installation secret even when its JSON is malformed.
-            String installationTokenPath = "/api/v1/installations/token";
+            String installationTokenPath = "/api/v1/auth/guest-login";
             boolean installationTokenRequest = installationTokenPath.equals(httpServletRequest.getServletPath())
                 || installationTokenPath.equals(httpServletRequest.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
             String queryString = installationTokenRequest ? null : LogUtils.maskSensitiveQuery(httpServletRequest.getQueryString());

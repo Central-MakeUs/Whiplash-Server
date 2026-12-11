@@ -237,6 +237,22 @@ public class AlarmCommandServiceImpl implements AlarmCommandService {
     }
 
     @Override
+    public void ringInstallationAlarm(UUID deviceId, Long alarmId) {
+        AlarmEntity alarm = findInstallationAlarmByIdForUpdate(alarmId, deviceId);
+        AlarmOccurrenceEntity occurrence = alarmOccurrenceRepository
+            .findTopByAlarmIdAndStatusInOrderByOccurrenceDateDescOccurrenceTimeDesc(
+                alarmId, List.of(OccurrenceStatus.SCHEDULED, OccurrenceStatus.RINGING))
+            .orElseThrow(() -> ApplicationException.from(ALARM_OCCURRENCE_NOT_FOUND));
+        String timeZone = alarm.getDevice().getTimeZone();
+        ZoneId zone = timeZone == null ? null : ZoneId.of(timeZone);
+        if (zone == null || !AlarmScheduleCalculator.isDue(
+            occurrence.getOccurrenceDate(), occurrence.getOccurrenceTime(), zone, timeProvider.instant())) {
+            throw ApplicationException.from(NOT_ALARM_TIME);
+        }
+        alarmRingingLogRepository.save(AlarmMapper.mapToAlarmRingingLogEntity(occurrence, occurrence.ring(), timeProvider.now()));
+    }
+
+    @Override
     public void markReminderSent(Set<Long> occurrenceIds) {
         if (occurrenceIds != null && !occurrenceIds.isEmpty()) alarmOccurrenceRepository.markReminderSentIn(occurrenceIds);
     }

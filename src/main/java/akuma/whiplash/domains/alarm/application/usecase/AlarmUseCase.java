@@ -96,6 +96,10 @@ public class AlarmUseCase {
         alarmCommandService.ringAlarm(memberId, alarmId, deviceId);
     }
 
+    public void ringInstallationAlarm(UUID deviceId, Long alarmId) {
+        alarmCommandService.ringInstallationAlarm(deviceId, alarmId);
+    }
+
     public GetAlarmsResponse getAlarms(Long memberId, String deviceId) {
         return alarmQueryService.getAlarms(memberId, deviceId);
     }
